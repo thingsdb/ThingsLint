@@ -391,3 +391,76 @@ func TestParseInitialVars(t *testing.T) {
 		t.Errorf("call[1] arg 0 (count): got %q, want \"int\"", p.Calls[1].Args[0].Type)
 	}
 }
+
+func TestParse_ThingLiteralsAndShorthand(t *testing.T) {
+	tests := []struct {
+		name    string
+		code    string
+		wantErr bool
+	}{
+		{
+			name: "thing literal inside array",
+			code: `arr = [{
+				x: 1
+			}];`,
+			wantErr: false,
+		},
+		{
+			name:    "empty thing literal inside array",
+			code:    `arr = [{}];`,
+			wantErr: false,
+		},
+		{
+			name: "mixed key-value and shorthand with trailing comma",
+			code: `
+				y = 123;
+				arr = [{
+					x: 1,
+					y:,
+				}];
+			`,
+			wantErr: false,
+		},
+		{
+			name:    "shorthand only with required comma",
+			code:    `y = 1; arr = [{ y:, }];`,
+			wantErr: false,
+		},
+		{
+			name:    "shorthand without comma is rejected",
+			code:    `arr = [{ y: }];`,
+			wantErr: true,
+		},
+		{
+			name:    "typed instantiation shorthand with comma is valid",
+			code:    `y = 1; T{ y:, };`,
+			wantErr: false,
+		},
+		{
+			name:    "typed instantiation shorthand without comma is rejected",
+			code:    `T{ y: };`,
+			wantErr: true,
+		},
+		{
+			name: "regular block still parses as block",
+			code: `{
+				x = 1;
+				x + 2
+			};`,
+			wantErr: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := Parse(tc.code)
+			if err != nil {
+				t.Fatalf("unexpected lexer error: %v", err)
+			}
+			gotErr := len(p.Errors) > 0
+			if gotErr != tc.wantErr {
+				t.Fatalf("wantErr=%v, got errors=%v", tc.wantErr, p.Errors)
+			}
+		})
+	}
+}

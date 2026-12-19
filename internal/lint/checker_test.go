@@ -17,9 +17,9 @@ func testInterfaces() *schema.Interfaces {
 					Returns: "bool",
 					WSE:     false,
 				},
-				"set_env": {
-					Name:    "set_env",
-					Params:  []schema.Param{{Name: "key", Type: "str"}},
+				"wse": {
+					Name:    "wse",
+					Params:  []schema.Param{{Name: "code", Type: "any"}},
 					Returns: "nil",
 					WSE:     true,
 				},
@@ -37,6 +37,12 @@ func testInterfaces() *schema.Interfaces {
 				Name:    "read_only",
 				Returns: "str",
 				WSE:     false,
+			},
+			"set_env": {
+				Name:    "set_env",
+				Params:  []schema.Param{{Name: "key", Type: "str"}},
+				Returns: "nil",
+				WSE:     true,
 			},
 		},
 		Types: map[string]*schema.TypeDef{
@@ -890,5 +896,280 @@ func TestCheckAll_IndexElemType(t *testing.T) {
 		if !found[w] {
 			t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
 		}
+	}
+}
+
+func TestCheckAll_WSE(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"users": "list<int>",
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Functions: map[string]*schema.Callable{
+			"wse": {WSE: true},
+			"future": {
+				Params: []schema.Param{
+					{Name: "closure", Type: "closure"},
+				},
+			},
+		},
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						WSE: true,
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+		},
+	}
+	ifaces.Procedures = map[string]*schema.Callable{
+		"create_user": {
+			WSE: true,
+			Params: []schema.Param{
+				{Name: "name", Type: "str"},
+			},
+		},
+		"read_only_proc": {
+			WSE: false,
+		},
+		"wse_proc": {
+			WSE: true,
+		},
+	}
+
+	tests := []struct {
+		name string
+		src  schema.Source
+		want []string
+	}{
+		{
+			name: "local var push is not WSE and needs no bang",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					arr = [1, 2];
+					arr.push(3);
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "chained .users.push is WSE and needs no bang",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					.users.push(1);
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "future callback (including nested) excludes WSE",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					future(|| {
+						future(|| {
+							wse();
+						});
+						wse();
+					});
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "custom WSE call satisfied by chained .users.push",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					create_user("alice");
+					.users.push(1);
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "non-WSE procedure calling custom WSE without bang",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					create_user("alice");
+				`,
+			},
+			want: []string{
+				"cannot call wse 'create_user' inside non-wse procedure:read_only_proc",
+			},
+		},
+		{
+			name: "WSE procedure calling custom WSE without bang",
+			src: schema.Source{
+				Name: "procedure:wse_proc",
+				Code: `
+					create_user("alice");
+				`,
+			},
+			want: []string{
+				"'create_user' has side-effects (wse); missing '!'",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if len(tc.want) == 0 {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got: %+v", diags)
+				}
+				return
+			}
+
+			found := make(map[string]bool, len(tc.want))
+			for _, d := range diags {
+				matched := false
+				for _, w := range tc.want {
+					if strings.Contains(d.Message, w) {
+						found[w] = true
+						matched = true
+					}
+				}
+				if !matched {
+					t.Errorf("unexpected diagnostic: %+v", d)
+				}
+			}
+			for _, w := range tc.want {
+				if !found[w] {
+					t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_ROFieldsAndIDField(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"user": "User",
+		},
+	}
+	ifaces.Types["User"] = &schema.TypeDef{
+		Kind: "type",
+		Name: "User",
+		Fields: map[string]string{
+			"id":     "int",
+			"name":   "str",
+			"email":  "str",
+			"active": "bool",
+		},
+		ROFields: []string{"id", "email"},
+		IDField:  "id",
+	}
+
+	tests := []struct {
+		name string
+		src  schema.Source
+		want []string
+	}{
+		{
+			name: "valid reads and math on id_field and ro_fields",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					.user.id + 1;
+					.user.email + "@example.com";
+					.user.name = "Alice";
+					.user.active = true;
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "cannot assign to ro_field",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					.user.email = "bob@example.com";
+				`,
+			},
+			want: []string{
+				"cannot assign to read-only property 'email' on type 'User'",
+			},
+		},
+		{
+			name: "cannot assign or compound-assign to id_field",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					.user.id = 42;
+					.user.id += 1;
+				`,
+			},
+			want: []string{
+				"cannot assign to read-only property 'id' on type 'User'",
+			},
+		},
+		{
+			name: "cannot set id_field directly on type instantiation",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					User{id: 1, name: "Alice", email: "a@b.com", active: true};
+				`,
+			},
+			want: []string{
+				"cannot set id field 'id' on type 'User' directly",
+			},
+		},
+		{
+			name: "can set regular ro_field on type instantiation",
+			src: schema.Source{
+				Name: "query.ti",
+				Code: `
+					User{name: "Alice", email: "a@b.com", active: true};
+				`,
+			},
+			want: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if len(tc.want) == 0 {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got: %+v", diags)
+				}
+				return
+			}
+
+			found := make(map[string]bool, len(tc.want))
+			for _, d := range diags {
+				matched := false
+				for _, w := range tc.want {
+					if strings.Contains(d.Message, w) {
+						found[w] = true
+						matched = true
+					}
+				}
+				if !matched {
+					t.Errorf("unexpected diagnostic: %+v", d)
+				}
+			}
+			for _, w := range tc.want {
+				if !found[w] {
+					t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
+				}
+			}
+		})
 	}
 }

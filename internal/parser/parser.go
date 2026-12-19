@@ -26,7 +26,9 @@ type Call struct {
 	Receiver    string
 	HasBang     bool
 	Args        []CallArg
-	FirstStrArg string // set when the first argument is a bare string literal
+	FirstStrArg string
+	InFuture    bool // true when inside a future(|| { ... }) callback
+	IsChained   bool // true when called on a property/chain like .users.push() or t.arr.push()
 }
 
 type ReturnCheck struct {
@@ -41,6 +43,7 @@ type PropAccess struct {
 	Name     string
 	Line     int
 	Col      int
+	IsAssign bool
 }
 
 type TypeInstKey struct {
@@ -83,6 +86,7 @@ type Parser struct {
 	methodReturnTypeFn func(recv, name string) string
 	propTypeFn         func(recv, prop string) string
 	rootType           string
+	inFuture           int
 }
 
 func Parse(src string) (*Parser, error) {
@@ -306,8 +310,6 @@ func (p *Parser) parseStatement() string {
 	case lexer.Pipe:
 		p.parseClosure()
 		return ""
-	case lexer.LBrace:
-		return p.parseBlock()
 	default:
 		return p.parseExpr(0)
 	}
@@ -661,7 +663,13 @@ func (p *Parser) parseIdent() string {
 	ident := p.advance()
 
 	if p.peek().Kind == lexer.LParen {
+		if ident.Literal == "future" {
+			p.inFuture++
+		}
 		args, hasBang := p.parseCall(nil)
+		if ident.Literal == "future" {
+			p.inFuture--
+		}
 		p.Calls = append(p.Calls, Call{
 			Name:     ident.Literal,
 			Line:     ident.Line,
@@ -669,6 +677,7 @@ func (p *Parser) parseIdent() string {
 			IsMethod: false,
 			HasBang:  hasBang,
 			Args:     args,
+			InFuture: p.inFuture > 0,
 		})
 		if p.returnTypeFn != nil {
 			return p.returnTypeFn(ident.Literal)
@@ -726,8 +735,14 @@ func (p *Parser) parsePrimary() string {
 		p.parseThingLiteral()
 		return "thing"
 	case lexer.LBrace:
-		p.parseThingLiteral()
-		return "thing"
+		// Empty {} or { key: value } is a thing/dict literal, not a block.
+		if p.peekNext().Kind == lexer.RBrace ||
+			((p.peekNext().Kind == lexer.Ident || p.peekNext().Kind == lexer.String) &&
+				p.peekAt(2).Kind == lexer.Colon) {
+			p.parseThingLiteral()
+			return "thing"
+		}
+		return p.parseBlock()
 	case lexer.LBracket:
 		p.parseArray()
 		return "list"
@@ -741,7 +756,7 @@ func (p *Parser) parsePrimary() string {
 		if recv == "" {
 			recv = p.rootType
 		}
-		return p.parseChain(recv)
+		return p.parseChain(recv, true)
 	case lexer.Pipe, lexer.Or:
 		p.parseClosure()
 		return ""
@@ -765,7 +780,7 @@ func (p *Parser) parsePostfix(recv string) string {
 			}
 			recv = indexElemType(recv)
 		case lexer.Dot, lexer.DotDot:
-			recv = p.parseChain(recv)
+			recv = p.parseChain(recv, false)
 		default:
 			return recv
 		}
@@ -792,6 +807,13 @@ func (p *Parser) peekAt(offset int) lexer.Token {
 		return lexer.Token{Kind: lexer.EOF}
 	}
 	return p.toks[p.pos+offset]
+}
+
+func (p *Parser) peekNext() lexer.Token {
+	if p.pos+1 >= len(p.toks) {
+		return lexer.Token{Kind: lexer.EOF}
+	}
+	return p.toks[p.pos+1]
 }
 
 func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
@@ -849,7 +871,7 @@ func (p *Parser) parseIndex() bool {
 	return isSlice
 }
 
-func (p *Parser) parseChain(recv string) string {
+func (p *Parser) parseChain(recv string, isChained bool) string {
 
 	for p.match(lexer.Dot, lexer.DotDot) {
 		ident, ok := p.expect(lexer.Ident, "expected property or method name")
@@ -858,13 +880,15 @@ func (p *Parser) parseChain(recv string) string {
 			args, hasBang := p.parseCall(inferred)
 			if ok {
 				p.Calls = append(p.Calls, Call{
-					Name:     ident.Literal,
-					Line:     ident.Line,
-					Col:      ident.Col,
-					IsMethod: true,
-					Receiver: recv,
-					HasBang:  hasBang,
-					Args:     args,
+					Name:      ident.Literal,
+					Line:      ident.Line,
+					Col:       ident.Col,
+					IsMethod:  true,
+					Receiver:  recv,
+					HasBang:   hasBang,
+					Args:      args,
+					InFuture:  p.inFuture > 0,
+					IsChained: isChained,
 				})
 				if p.methodReturnTypeFn != nil && recv != "" {
 					recv = p.methodReturnTypeFn(recv, ident.Literal)
@@ -874,6 +898,7 @@ func (p *Parser) parseChain(recv string) string {
 			} else {
 				recv = ""
 			}
+			isChained = true
 		} else if isAssign(p.peek().Kind) {
 			if ok && recv != "" {
 				p.Props = append(p.Props, PropAccess{
@@ -881,6 +906,7 @@ func (p *Parser) parseChain(recv string) string {
 					Name:     ident.Literal,
 					Line:     ident.Line,
 					Col:      ident.Col,
+					IsAssign: true,
 				})
 			}
 			p.advance()
@@ -902,6 +928,7 @@ func (p *Parser) parseChain(recv string) string {
 			} else {
 				recv = ""
 			}
+			isChained = true
 		}
 	}
 	return recv
@@ -929,7 +956,7 @@ func (p *Parser) parseThingLiteral() {
 		for {
 			p.expect(lexer.Ident, "expected key name")
 			p.expect(lexer.Colon, "expected ':' after key name")
-			if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
+			if p.peek().Kind != lexer.Comma {
 				p.parseStatement()
 			}
 			if !p.match(lexer.Comma) {
@@ -966,7 +993,7 @@ func (p *Parser) parseThingOrEnum() []TypeInstKey {
 		})
 	}
 	if p.match(lexer.Colon) {
-		if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
+		if p.peek().Kind != lexer.Comma {
 			p.parseStatement()
 		}
 		for p.match(lexer.Comma) {
@@ -981,7 +1008,7 @@ func (p *Parser) parseThingOrEnum() []TypeInstKey {
 				})
 			}
 			p.expect(lexer.Colon, "expected ':' after field name")
-			if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
+			if p.peek().Kind != lexer.Comma {
 				p.parseStatement()
 			}
 		}

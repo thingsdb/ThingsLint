@@ -88,18 +88,13 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				Col:     prop.Col,
 				Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, prop.Receiver),
 			})
-		}
-	}
-	for _, inst := range p.TypeInsts {
-		if ifaces.WPOTypes != nil {
-			if _, isWPO := ifaces.WPOTypes[inst.Name]; isWPO {
-				diags = append(diags, Diagnostic{
-					Source:  src.Name,
-					Line:    inst.Line,
-					Col:     inst.Col,
-					Message: fmt.Sprintf("cannot instantiate wrap-only type '%s' directly (use .wrap('%s') instead)", inst.Name, inst.Name),
-				})
-			}
+		} else if prop.IsAssign && isReadOnlyProp(ifaces, prop.Receiver, prop.Name) {
+			diags = append(diags, Diagnostic{
+				Source:  src.Name,
+				Line:    prop.Line,
+				Col:     prop.Col,
+				Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
+			})
 		}
 	}
 
@@ -149,6 +144,15 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if ifaces.Types != nil {
 			if typ, ok := ifaces.Types[inst.Name]; ok && typ.Fields != nil {
 				for _, k := range inst.Keys {
+					if typ.IDField != "" && k.Name == typ.IDField {
+						diags = append(diags, Diagnostic{
+							Source:  src.Name,
+							Line:    k.Line,
+							Col:     k.Col,
+							Message: fmt.Sprintf("cannot set id field '%s' on type '%s' directly", k.Name, inst.Name),
+						})
+						continue
+					}
 					if _, exists := typ.Fields[k.Name]; !exists {
 						diags = append(diags, Diagnostic{
 							Source:  src.Name,
@@ -227,8 +231,11 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				continue
 			}
 		}
-
-		minArgs, maxArgs := paramArity(fn.Params)
+		params := fn.Params
+		if call.IsMethod && isCustomTypeOrEnum(ifaces, call.Receiver) && len(params) > 0 {
+			params = params[1:]
+		}
+		minArgs, maxArgs := paramArity(params)
 
 		argCount := len(call.Args)
 
@@ -254,24 +261,58 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					continue
 				}
 				paramIdx := i
-				if paramIdx >= len(fn.Params) {
-					paramIdx = len(fn.Params) - 1 // clamp to the variadic param
+				if paramIdx >= len(params) {
+					paramIdx = len(params) - 1 // clamp to the variadic param
 				}
 
-				expected := specializeElemType(call.Receiver, call.Name, fn.Params[paramIdx].Type)
+				expected := specializeElemType(call.Receiver, call.Name, params[paramIdx].Type)
 				if !types.IsCompatible(arg.Type, expected) {
 					diags = append(diags, Diagnostic{
 						Source: src.Name,
 						Line:   call.Line,
 						Col:    call.Col,
 						Message: fmt.Sprintf("'%s' argument %d (%s): expected %s, got %s",
-							call.Name, i+1, fn.Params[paramIdx].Name, expected, arg.Type),
+							call.Name, i+1, params[paramIdx].Name, expected, arg.Type),
 					})
 				}
 			}
 		}
+	}
 
-		if isCallable && !isWSE && fn.WSE {
+	hasAnyWSE := false
+	for _, call := range p.Calls {
+		if call.InFuture {
+			continue
+		}
+		fn, isBuiltin := lookupCallable(ifaces, call)
+		if fn == nil || !fn.WSE {
+			continue
+		}
+		// Built-in list/set/dict mutators on a plain var (arr.push(1)) are NOT WSE.
+		if isBuiltin && isBuiltinCollectionMutator(call) && !call.IsChained {
+			continue
+		}
+		if call.HasBang || isBuiltin {
+			hasAnyWSE = true
+			break
+		}
+	}
+
+	// Pass 2: Validate each call's WSE rules.
+	for _, call := range p.Calls {
+		if call.InFuture {
+			continue // future(|| { ... }) starts its own async change
+		}
+		fn, isBuiltin := lookupCallable(ifaces, call)
+		if fn == nil || !fn.WSE {
+			continue
+		}
+		// Built-ins never require '!'.
+		if isBuiltin {
+			continue
+		}
+		// Custom procedure or method:
+		if isCallable && !isWSE && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
 				Source: src.Name,
 				Line:   call.Line,
@@ -282,9 +323,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					src.Name,
 				),
 			})
-		}
-
-		if fn.WSE && !call.HasBang {
+		} else if !call.HasBang && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
 				Source:  src.Name,
 				Line:    call.Line,
@@ -581,4 +620,88 @@ func checkBinOp(op, left, right string) (string, bool) {
 	}
 
 	return "any", true
+}
+
+func isCustomTypeOrEnum(ifaces *schema.Interfaces, recv string) bool {
+	if recv == "" || recv == "$root" {
+		return false
+	}
+	base, _ := parser.SplitGeneric(recv)
+	if ifaces.Types != nil {
+		if _, ok := ifaces.Types[base]; ok {
+			return true
+		}
+	}
+	if ifaces.Enums != nil {
+		if _, ok := ifaces.Enums[base]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func isBuiltinCollectionMutator(call parser.Call) bool {
+	if !call.IsMethod {
+		return false
+	}
+	base, _ := parser.SplitGeneric(call.Receiver)
+	return base == "list" || base == "set" || base == "dict"
+}
+
+func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callable, bool) {
+	if call.IsMethod {
+		if call.Receiver == "" || call.Receiver == "any" {
+			return nil, false
+		}
+		base, _ := parser.SplitGeneric(call.Receiver)
+		if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+			if bt, ok := ifaces.Builtins.Types[base]; ok && bt.Methods != nil {
+				if m, ok := bt.Methods[call.Name]; ok {
+					return m, true
+				}
+			}
+		}
+		if typ := lookupTypeDef(ifaces, base); typ != nil && typ.Methods != nil {
+			if m, ok := typ.Methods[call.Name]; ok {
+				return m, false
+			}
+		}
+		if ifaces.Enums != nil {
+			if en, ok := ifaces.Enums[base]; ok && en.Methods != nil {
+				if m, ok := en.Methods[call.Name]; ok {
+					return m, false
+				}
+			}
+		}
+		return nil, false
+	}
+
+	if ifaces.Builtins != nil && ifaces.Builtins.Functions != nil {
+		if f, ok := ifaces.Builtins.Functions[call.Name]; ok {
+			return f, true
+		}
+	}
+	if ifaces.Procedures != nil {
+		if proc, ok := ifaces.Procedures[call.Name]; ok {
+			return proc, false
+		}
+	}
+	return nil, false
+}
+
+func isReadOnlyProp(ifaces *schema.Interfaces, recv, name string) bool {
+	if recv == "" || recv == "$root" {
+		return false
+	}
+	base, _ := parser.SplitGeneric(recv)
+	typ := lookupTypeDef(ifaces, base)
+	if typ == nil {
+		return false
+	}
+	for _, ro := range typ.ROFields {
+		if ro == name {
+			return true
+		}
+	}
+	return false
 }

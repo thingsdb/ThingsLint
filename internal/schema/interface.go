@@ -19,10 +19,12 @@ type Root struct {
 }
 
 type TypeDef struct {
-	Kind    string               `msgpack:"kind"` // "type" or "wpo_type"
-	Name    string               `msgpack:"name"`
-	Fields  map[string]string    `msgpack:"fields"`
-	Methods map[string]*Callable `msgpack:"methods"`
+	Kind     string               `msgpack:"kind"`
+	Name     string               `msgpack:"name"`
+	Fields   map[string]string    `msgpack:"fields,omitempty"`
+	ROFields []string             `msgpack:"ro_fields,omitempty"`
+	IDField  string               `msgpack:"id_field,omitempty"`
+	Methods  map[string]*Callable `msgpack:"methods,omitempty"`
 }
 
 type EnumDef struct {
