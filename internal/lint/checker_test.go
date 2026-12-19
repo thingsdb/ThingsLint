@@ -1,0 +1,723 @@
+package lint
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/thingsdb/ThingsLint/internal/schema"
+)
+
+func testInterfaces() *schema.Interfaces {
+	return &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"has_var": {
+					Name:    "has_var",
+					Params:  []schema.Param{{Name: "var", Type: "str"}},
+					Returns: "bool",
+					WSE:     false,
+				},
+				"set_env": {
+					Name:    "set_env",
+					Params:  []schema.Param{{Name: "key", Type: "str"}},
+					Returns: "nil",
+					WSE:     true,
+				},
+			},
+			Types: map[string]*schema.BuiltinType{
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"upper": {Name: "upper", Returns: "str"},
+					},
+				},
+			},
+		},
+		Procedures: map[string]*schema.Callable{
+			"read_only": {
+				Name:    "read_only",
+				Returns: "str",
+				WSE:     false,
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+				Methods: map[string]*schema.Callable{
+					"get_name": {
+						Name:    "get_name",
+						Returns: "str",
+						WSE:     false,
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestCheckAll_WSEInNonWSE(t *testing.T) {
+	ifaces := testInterfaces()
+	sources := []schema.Source{
+		{
+			Name:   "procedure:read_only",
+			Code:   `set_env('k'); 'ok';`,
+			IsFile: false,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	found := false
+	for _, d := range diags {
+		if strings.Contains(d.Message, "cannot call wse 'set_env'") &&
+			strings.Contains(d.Message, "append '!'") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected wse-in-non-wse diagnostic with '!' suggestion, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_UnknownProperty(t *testing.T) {
+	ifaces := testInterfaces()
+	sources := []schema.Source{
+		{
+			Name:   "type:User.get_name",
+			Code:   `this.nmae;`,
+			IsFile: false,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	found := false
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'nmae'") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected unknown property diagnostic, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_ProcedureReturnMismatch(t *testing.T) {
+	ifaces := testInterfaces()
+	sources := []schema.Source{
+		{
+			Name:   "procedure:read_only",
+			Code:   `42;`,
+			IsFile: false,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	found := false
+	for _, d := range diags {
+		if strings.Contains(d.Message, "return type mismatch: expected str, got int") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected return type mismatch diagnostic, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_WPOInstantiation(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.WPOTypes = map[string]*schema.TypeDef{
+		"UserPublic": {
+			Fields: map[string]string{"name": "str"},
+		},
+	}
+	sources := []schema.Source{
+		{
+			Name:   "query.ti",
+			Code:   `UserPublic{name: 'Alice'};`,
+			IsFile: true,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	found := false
+	for _, d := range diags {
+		if strings.Contains(d.Message, "cannot instantiate wrap-only type 'UserPublic'") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected WPO instantiation diagnostic, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_TypeAndEnumLiteralValidation(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Enums = map[string]*schema.EnumDef{
+		"Role": {
+			Members: map[string]any{
+				"ADMIN":  "admin",
+				"MEMBER": "member",
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name:   "query.ti",
+			Code:   `User{name: 'Alice', nmae: 'Typo'}; Role{SUPERUSER};`,
+			IsFile: true,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotField, gotMember bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown field 'nmae' on type 'User'") {
+			gotField = true
+		}
+		if strings.Contains(d.Message, "unknown member 'SUPERUSER' on enum 'Role'") {
+			gotMember = true
+		}
+	}
+	if !gotField {
+		t.Errorf("expected unknown field diagnostic, got: %+v", diags)
+	}
+	if !gotMember {
+		t.Errorf("expected unknown enum member diagnostic, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_WrapTarget(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.WPOTypes = map[string]*schema.TypeDef{
+		"UserPublic": {
+			Fields: map[string]string{"name": "str"},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name:   "query.ti",
+			Code:   `u = User{name: 'Alice'}; u.wrap('UserPublic'); u.wrap('UserPublc');`,
+			IsFile: true,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotBad bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown wrap target type 'UserPublic'") {
+			t.Errorf("unexpected error for valid WPO type: %+v", d)
+		}
+		if strings.Contains(d.Message, "unknown wrap target type 'UserPublc'") {
+			gotBad = true
+		}
+	}
+	if !gotBad {
+		t.Fatalf("expected unknown wrap target diagnostic for 'UserPublc', got: %+v", diags)
+	}
+}
+
+func TestCheckAll_ClosureParamInference(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"users": "list<User>",
+		},
+		Methods: map[string]*schema.Callable{
+			"find_user": {},
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"find": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+					"each": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "type:Root.find_user",
+			Code: `|| {
+				this.users.find(|u| u.name == 'Alice');
+				this.users.find(|u| u.nmae == 'Alice');
+				this.users.each(|u, i| u.name);
+				this.users.find(|u: SomeOther| u.name);
+			}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotTypo bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'nmae' on type 'User'") {
+			gotTypo = true
+		}
+		if strings.Contains(d.Message, "unknown property 'name' on type 'User'") {
+			t.Errorf("unexpected error for valid inferred property: %+v", d)
+		}
+	}
+	if !gotTypo {
+		t.Fatalf("expected unknown property 'nmae' diagnostic, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_ClosureParamInference_Dict(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"users_by_id": "dict<str:User>",
+		},
+		Methods: map[string]*schema.Callable{
+			"inspect_dict": {},
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"dict": {
+				Methods: map[string]*schema.Callable{
+					"map": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+					"each": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "type:Root.inspect_dict",
+			Code: `|| {
+				// valid: k inferred as str, v inferred as User
+				this.users_by_id.map(|k, v| v.name);
+				// invalid: unknown property on inferred User value
+				this.users_by_id.each(|k, v| v.nmae);
+				// explicit hint overrides default for v
+				this.users_by_id.map(|k, v: SomeOther| v.name);
+			}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotTypo bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'nmae' on type 'User'") {
+			gotTypo = true
+		}
+		if strings.Contains(d.Message, "unknown property 'name' on type 'User'") {
+			t.Errorf("unexpected error for valid inferred property: %+v", d)
+		}
+	}
+	if !gotTypo {
+		t.Fatalf("expected unknown property 'nmae' diagnostic on dict value, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_ClosureParamInference_SetAndThing(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"user_set": "set<User>",
+			"meta":     "thing",
+		},
+		Methods: map[string]*schema.Callable{
+			"inspect_set_and_thing": {},
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"set": {
+				Methods: map[string]*schema.Callable{
+					"find": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+					"each": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+				},
+			},
+			"thing": {
+				Methods: map[string]*schema.Callable{
+					"each": {
+						Params: []schema.Param{{Name: "closure", Type: "closure"}},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "type:Root.inspect_set_and_thing",
+			Code: `|| {
+				// valid: v inferred as User
+				this.user_set.find(|v| v.name == 'Alice');
+				// invalid: unknown property on inferred User element
+				this.user_set.each(|v| v.nmae);
+				// explicit hint overrides default for v
+				this.user_set.find(|v: SomeOther| v.name);
+				// valid: k inferred as str, v inferred as any
+				this.meta.each(|k, v| k);
+				// invalid: unknown method on inferred str key
+				this.meta.each(|k, v| k.not_a_str_method());
+			}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotSetTypo, gotThingKeyErr bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'nmae' on type 'User'") {
+			gotSetTypo = true
+		}
+		if strings.Contains(d.Message, "unknown method 'not_a_str_method' on type 'str'") {
+			gotThingKeyErr = true
+		}
+		if strings.Contains(d.Message, "unknown property 'name' on type 'User'") {
+			t.Errorf("unexpected error for valid inferred property: %+v", d)
+		}
+	}
+	if !gotSetTypo {
+		t.Fatalf("expected unknown property 'nmae' diagnostic on set<User>, got: %+v", diags)
+	}
+	if !gotThingKeyErr {
+		t.Fatalf("expected unknown method 'not_a_str_method' on inferred str key for thing, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_VariadicPush(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"nums": "list<int>",
+		},
+		Methods: map[string]*schema.Callable{
+			"test_push": {},
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						Params: []schema.Param{
+							{Name: "value", Type: "T", Optional: false, Variadic: true},
+						},
+						Returns: "list<T>",
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "type:Root.test_push",
+			Code: `|| {
+				// invalid: 0 args when Optional is false
+				this.nums.push();
+				// valid: 1 arg
+				this.nums.push(1);
+				// valid: multiple variadic args
+				this.nums.push(1, 2, 3, 4);
+				// invalid: wrong type on later variadic arg
+				this.nums.push(1, 'two', 3);
+			}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotTooFew, gotWrongType bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "'push' expects at least 1 argument(s), got 0") {
+			gotTooFew = true
+		}
+		if strings.Contains(d.Message, "'push' argument 2") && strings.Contains(d.Message, "str") {
+			gotWrongType = true
+		}
+	}
+	if !gotTooFew {
+		t.Fatalf("expected too-few args diagnostic for push(), got: %+v", diags)
+	}
+	if !gotWrongType {
+		t.Fatalf("expected type mismatch diagnostic for push(1, 'two', 3), got: %+v", diags)
+	}
+}
+
+func TestCheckAll_SpecializeElemType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"users":    "list<User>",
+			"user_set": "set<User>",
+			"items":    "list",
+		},
+		Methods: map[string]*schema.Callable{
+			"test_specialize": {},
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+					"unshift": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+			"set": {
+				Methods: map[string]*schema.Callable{
+					"add": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "type:Root.test_specialize",
+			Code: `|| {
+				// valid: User on list<User>
+				this.users.push(User{name: 'Alice'});
+				// invalid: int on list<User>
+				this.users.push(1);
+				// invalid: int on list<User>.unshift
+				this.users.unshift(1);
+				// invalid: int on set<User>.add
+				this.user_set.add(1);
+				// valid: unrestricted list still accepts any
+				this.items.push(1, 'two');
+			}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotListPush, gotListUnshift, gotSetAdd bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "'push' argument 1") && strings.Contains(d.Message, "expected User, got int") {
+			gotListPush = true
+		}
+		if strings.Contains(d.Message, "'unshift' argument 1") && strings.Contains(d.Message, "expected User, got int") {
+			gotListUnshift = true
+		}
+		if strings.Contains(d.Message, "'add' argument 1") && strings.Contains(d.Message, "expected User, got int") {
+			gotSetAdd = true
+		}
+		if strings.Contains(d.Message, "'items'") || strings.Contains(d.Message, "expected User, got User") {
+			t.Errorf("unexpected diagnostic for valid call: %+v", d)
+		}
+	}
+	if !gotListPush {
+		t.Errorf("expected push type mismatch on list<User>, got: %+v", diags)
+	}
+	if !gotListUnshift {
+		t.Errorf("expected unshift type mismatch on list<User>, got: %+v", diags)
+	}
+	if !gotSetAdd {
+		t.Errorf("expected add type mismatch on set<User>, got: %+v", diags)
+	}
+}
+
+func TestCheckAll_RootType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "type",
+		Name: "Root",
+	}
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Types["Root"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"users": "list<User>",
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "query.ti",
+			Code: `
+				// invalid: unknown property on Root
+				.userss;
+				// invalid: int on list<User>
+				.users.push(1);
+				// valid: User on list<User>
+				.users.push(User{name: 'Alice'});
+			`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotUnknownProp, gotPushErr bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'userss' on type 'Root'") {
+			gotUnknownProp = true
+		}
+		if strings.Contains(d.Message, "'push' argument 1") && strings.Contains(d.Message, "expected User, got int") {
+			gotPushErr = true
+		}
+	}
+	if !gotUnknownProp {
+		t.Errorf("expected unknown property 'userss' on Root, got: %+v", diags)
+	}
+	if !gotPushErr {
+		t.Errorf("expected push type mismatch on .users.push(1), got: %+v", diags)
+	}
+}
+
+func TestCheckAll_RootRestrictedThing(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Type: "User",
+	}
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "query.ti",
+			Code: `
+				// valid: arbitrary key allowed on restricted thing, value is User
+				.alice.name;
+				// invalid: unknown property on User value
+				.alice.nmae;
+			`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotUserTypo bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'nmae' on type 'User'") {
+			gotUserTypo = true
+		}
+		if strings.Contains(d.Message, "unknown property 'alice'") {
+			t.Errorf("unexpected unknown property error for restricted root key 'alice': %+v", d)
+		}
+		if strings.Contains(d.Message, "unknown property 'name' on type 'User'") {
+			t.Errorf("unexpected error for valid property 'name' on User: %+v", d)
+		}
+	}
+	if !gotUserTypo {
+		t.Fatalf("expected unknown property 'nmae' on type 'User', got: %+v", diags)
+	}
+}
+
+func TestCheckAll_RootNormalThing(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"users": "list<User>",
+		},
+	}
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "query.ti",
+			Code: `
+				// invalid: unknown key on normal root thing
+				.userss;
+				// invalid: int on list<User>
+				.users.push(1);
+				// valid: User on list<User>
+				.users.push(User{name: 'Alice'});
+			`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	var gotUnknownKey, gotPushErr bool
+	for _, d := range diags {
+		if strings.Contains(d.Message, "unknown property 'userss'") {
+			gotUnknownKey = true
+		}
+		if strings.Contains(d.Message, "'push' argument 1") && strings.Contains(d.Message, "expected User, got int") {
+			gotPushErr = true
+		}
+	}
+	if !gotUnknownKey {
+		t.Errorf("expected unknown property 'userss' on normal root thing, got: %+v", diags)
+	}
+	if !gotPushErr {
+		t.Errorf("expected push type mismatch on .users.push(1), got: %+v", diags)
+	}
+}

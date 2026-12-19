@@ -260,9 +260,10 @@ func (p *parser) parseHint() (*Type, error) {
 			}
 			p.pos++
 			kind := KindList
-			if name == "set" {
+			switch name {
+			case "set":
 				kind = KindSet
-			} else if name == "thing" {
+			case "thing":
 				kind = KindThing
 			}
 			return &Type{Kind: kind, Elem: elem}, nil

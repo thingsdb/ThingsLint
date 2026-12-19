@@ -6,6 +6,7 @@ import (
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
 	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/internal/types"
 )
 
 type Diagnostic struct {
@@ -40,7 +41,77 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		return ""
 	}
 
-	p, _ := parser.ParseWithTypes(src.Code, lookupReturn)
+	lookupMethodReturn := func(recv, name string) string {
+		if m := lookupMethod(ifaces, recv, name); m != nil {
+			return m.Returns
+		}
+		return ""
+	}
+
+	expectedRet, initVars, isWSE, isCallable := sourceMeta(ifaces, src)
+
+	p, _ := parser.ParseWithOptions(src.Code, parser.Options{
+		ReturnTypeFn:       lookupReturn,
+		MethodReturnTypeFn: lookupMethodReturn,
+		PropTypeFn: func(recv, name string) string {
+			typ, _ := lookupProp(ifaces, recv, name)
+			return typ
+		},
+		ExpectedReturn: expectedRet,
+		InitialVars:    initVars,
+		RootType:       rootReceiverName(ifaces.Root),
+	})
+
+	for _, prop := range p.Props {
+		if prop.Receiver == "$root" {
+			if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
+				diags = append(diags, Diagnostic{
+					Source:  src.Name,
+					Line:    prop.Line,
+					Col:     prop.Col,
+					Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
+				})
+			}
+			continue
+		}
+		base := prop.Receiver
+		if idx := strings.IndexByte(base, '<'); idx >= 0 {
+			base = base[:idx]
+		}
+		if lookupTypeDef(ifaces, base) == nil {
+			continue
+		}
+		if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
+			diags = append(diags, Diagnostic{
+				Source:  src.Name,
+				Line:    prop.Line,
+				Col:     prop.Col,
+				Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, prop.Receiver),
+			})
+		}
+	}
+	for _, inst := range p.TypeInsts {
+		if ifaces.WPOTypes != nil {
+			if _, isWPO := ifaces.WPOTypes[inst.Name]; isWPO {
+				diags = append(diags, Diagnostic{
+					Source:  src.Name,
+					Line:    inst.Line,
+					Col:     inst.Col,
+					Message: fmt.Sprintf("cannot instantiate wrap-only type '%s' directly (use .wrap('%s') instead)", inst.Name, inst.Name),
+				})
+			}
+		}
+	}
+	for _, rc := range p.ReturnChecks {
+		if !types.IsCompatible(rc.Got, rc.Expected) {
+			diags = append(diags, Diagnostic{
+				Source:  src.Name,
+				Line:    rc.Line,
+				Col:     rc.Col,
+				Message: fmt.Sprintf("closure return type mismatch: expected %s, got %s", rc.Expected, rc.Got),
+			})
+		}
+	}
 	for _, err := range p.Errors {
 		diags = append(diags, Diagnostic{
 			Source:  src.Name,
@@ -49,44 +120,113 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			Message: err.Message,
 		})
 	}
+	for _, inst := range p.TypeInsts {
+		// Wrap-only types cannot be instantiated directly.
+		if ifaces.WPOTypes != nil {
+			if _, isWPO := ifaces.WPOTypes[inst.Name]; isWPO {
+				diags = append(diags, Diagnostic{
+					Source:  src.Name,
+					Line:    inst.Line,
+					Col:     inst.Col,
+					Message: fmt.Sprintf("cannot instantiate wrap-only type '%s' directly (use .wrap('%s') instead)", inst.Name, inst.Name),
+				})
+				continue
+			}
+		}
 
+		// Regular type: validate field names against typ.Fields.
+		if ifaces.Types != nil {
+			if typ, ok := ifaces.Types[inst.Name]; ok && typ.Fields != nil {
+				for _, k := range inst.Keys {
+					if _, exists := typ.Fields[k.Name]; !exists {
+						diags = append(diags, Diagnostic{
+							Source:  src.Name,
+							Line:    k.Line,
+							Col:     k.Col,
+							Message: fmt.Sprintf("unknown field '%s' on type '%s'", k.Name, inst.Name),
+						})
+					}
+				}
+				continue
+			}
+		}
+
+		// Enum: validate member names against en.Members.
+		if ifaces.Enums != nil {
+			if en, ok := ifaces.Enums[inst.Name]; ok && en.Members != nil {
+				for _, k := range inst.Keys {
+					if _, exists := en.Members[k.Name]; !exists {
+						diags = append(diags, Diagnostic{
+							Source:  src.Name,
+							Line:    k.Line,
+							Col:     k.Col,
+							Message: fmt.Sprintf("unknown member '%s' on enum '%s'", k.Name, inst.Name),
+						})
+					}
+				}
+				continue
+			}
+		}
+	}
 	for _, call := range p.Calls {
 		var fn *schema.Callable
-		if ifaces.Builtins != nil {
-			if f, ok := ifaces.Builtins.Functions[call.Name]; ok {
-				fn = f
+		if call.IsMethod {
+			if call.Name == "wrap" && len(call.Args) > 0 && call.Args[0].Literal != "" {
+				target := call.Args[0].Literal
+				if lookupTypeDef(ifaces, target) == nil {
+					diags = append(diags, Diagnostic{
+						Source:  src.Name,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("unknown wrap target type '%s'", target),
+					})
+				}
 			}
-		}
-		if fn == nil && ifaces.Procedures != nil {
-			if proc, ok := ifaces.Procedures[call.Name]; ok {
-				fn = proc
+			if call.Receiver == "" || call.Receiver == "any" {
+				continue // unknown receiver type; skip method lookup to avoid false positives
 			}
-		}
-
-		if fn == nil {
-			if !call.IsMethod {
+			fn = lookupMethod(ifaces, call.Receiver, call.Name)
+			if fn == nil {
+				diags = append(diags, Diagnostic{
+					Source:  src.Name,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, call.Receiver),
+				})
+				continue
+			}
+		} else {
+			if ifaces.Builtins != nil {
+				if f, ok := ifaces.Builtins.Functions[call.Name]; ok {
+					fn = f
+				}
+			}
+			if fn == nil && ifaces.Procedures != nil {
+				if proc, ok := ifaces.Procedures[call.Name]; ok {
+					fn = proc
+				}
+			}
+			if fn == nil {
 				diags = append(diags, Diagnostic{
 					Source:  src.Name,
 					Line:    call.Line,
 					Col:     call.Col,
 					Message: fmt.Sprintf("unknown function '%s'", call.Name),
 				})
+				continue
 			}
-			continue
 		}
+
+		minArgs, maxArgs := paramArity(fn.Params)
 
 		argCount := len(call.Args)
-		minArgs := 0
-		for _, param := range fn.Params {
-			if !param.Optional {
-				minArgs++
-			}
-		}
-		maxArgs := len(fn.Params)
 
-		if argCount < minArgs || argCount > maxArgs {
+		hasMax := maxArgs >= 0
+		if argCount < minArgs || (hasMax && argCount > maxArgs) {
 			var expected string
-			if minArgs == maxArgs {
+			if !hasMax {
+				expected = fmt.Sprintf("at least %d", minArgs)
+			} else if minArgs == maxArgs {
 				expected = fmt.Sprintf("%d", minArgs)
 			} else {
 				expected = fmt.Sprintf("%d to %d", minArgs, maxArgs)
@@ -102,17 +242,35 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				if arg.Type == "" {
 					continue
 				}
-				expected := fn.Params[i].Type
-				if !isTypeCompatible(arg.Type, expected) {
+				paramIdx := i
+				if paramIdx >= len(fn.Params) {
+					paramIdx = len(fn.Params) - 1 // clamp to the variadic param
+				}
+
+				expected := specializeElemType(call.Receiver, call.Name, fn.Params[paramIdx].Type)
+				if !types.IsCompatible(arg.Type, expected) {
 					diags = append(diags, Diagnostic{
 						Source: src.Name,
 						Line:   call.Line,
 						Col:    call.Col,
 						Message: fmt.Sprintf("'%s' argument %d (%s): expected %s, got %s",
-							call.Name, i+1, fn.Params[i].Name, expected, arg.Type),
+							call.Name, i+1, fn.Params[paramIdx].Name, expected, arg.Type),
 					})
 				}
 			}
+		}
+
+		if isCallable && !isWSE && fn.WSE {
+			diags = append(diags, Diagnostic{
+				Source: src.Name,
+				Line:   call.Line,
+				Col:    call.Col,
+				Message: fmt.Sprintf(
+					"cannot call wse '%s' inside non-wse %s (append '!' to make it a wse)",
+					call.Name,
+					src.Name,
+				),
+			})
 		}
 
 		if fn.WSE && !call.HasBang {
@@ -128,18 +286,178 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	return diags
 }
 
-func isTypeCompatible(got, expected string) bool {
-	expected = strings.TrimSpace(expected)
-	if expected == "" || expected == "any" || got == expected {
-		return true
+func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable {
+	if recv == "" {
+		return nil
 	}
-	if strings.HasPrefix(expected, "(") && strings.HasSuffix(expected, ")") {
-		inner := expected[1 : len(expected)-1]
-		for _, part := range strings.Split(inner, "|") {
-			if isTypeCompatible(got, part) {
-				return true
+	// Strip generic parameters if present (e.g. "list<int>" -> "list")
+	base := recv
+	if idx := strings.IndexByte(recv, '<'); idx >= 0 {
+		base = recv[:idx]
+	}
+
+	if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+		if bt, ok := ifaces.Builtins.Types[base]; ok && bt.Methods != nil {
+			if m, ok := bt.Methods[name]; ok {
+				return m
 			}
 		}
 	}
-	return false
+	if typ := lookupTypeDef(ifaces, base); typ != nil && typ.Methods != nil {
+		if m, ok := typ.Methods[name]; ok {
+			return m
+		}
+	}
+	if ifaces.Enums != nil {
+		if en, ok := ifaces.Enums[base]; ok && en.Methods != nil {
+			if m, ok := en.Methods[name]; ok {
+				return m
+			}
+		}
+	}
+	return nil
+}
+
+func rootReceiverName(root *schema.Root) string {
+	if root == nil {
+		return ""
+	}
+	if root.Kind == "type" && root.Name != "" {
+		return root.Name
+	}
+	if root.Kind == "thing" {
+		return "$root"
+	}
+	return ""
+}
+
+func lookupProp(ifaces *schema.Interfaces, recv, name string) (string, bool) {
+	if recv == "" {
+		return "", false
+	}
+	if recv == "$root" && ifaces.Root != nil && ifaces.Root.Kind == "thing" {
+		// Restricted thing: any key is valid, value has the restricted type.
+		if ifaces.Root.Type != "" {
+			return ifaces.Root.Type, true
+		}
+		// Normal thing: only known keys are valid.
+		if ifaces.Root.Keys != nil {
+			fieldType, exists := ifaces.Root.Keys[name]
+			return fieldType, exists
+		}
+		return "", false
+	}
+	base := recv
+	if idx := strings.IndexByte(recv, '<'); idx >= 0 {
+		base = recv[:idx]
+	}
+	typ := lookupTypeDef(ifaces, base)
+	if typ == nil || typ.Fields == nil {
+		return "", false
+	}
+	fieldType, exists := typ.Fields[name]
+	return fieldType, exists
+}
+
+func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn string, initVars map[string]string, isWSE bool, isCallable bool) {
+	if src.IsFile {
+		return "", nil, false, false
+	}
+	initVars = map[string]string{}
+
+	addParams := func(params []schema.Param) {
+		for _, param := range params {
+			if param.Name != "" && param.Type != "" {
+				initVars[param.Name] = param.Type
+			}
+		}
+	}
+
+	switch {
+	case strings.HasPrefix(src.Name, "procedure:"):
+		name := strings.TrimPrefix(src.Name, "procedure:")
+		if ifaces.Procedures != nil {
+			if proc, ok := ifaces.Procedures[name]; ok {
+				addParams(proc.Params)
+				return proc.Returns, initVars, proc.WSE, true
+			}
+		}
+	case strings.HasPrefix(src.Name, "type:"):
+		rest := strings.TrimPrefix(src.Name, "type:")
+		owner, name, ok := strings.Cut(rest, ".")
+		if ok {
+			if typ := lookupTypeDef(ifaces, owner); typ != nil && typ.Methods != nil {
+				if m, ok := typ.Methods[name]; ok {
+					initVars["this"] = owner
+					addParams(m.Params)
+					return m.Returns, initVars, m.WSE, true
+				}
+			}
+		}
+	case strings.HasPrefix(src.Name, "enum:"):
+		rest := strings.TrimPrefix(src.Name, "enum:")
+		owner, name, ok := strings.Cut(rest, ".")
+		if ok && ifaces.Enums != nil {
+			if en, ok := ifaces.Enums[owner]; ok && en.Methods != nil {
+				if m, ok := en.Methods[name]; ok {
+					initVars["this"] = owner
+					addParams(m.Params)
+					return m.Returns, initVars, m.WSE, true
+				}
+			}
+		}
+	}
+	return "", nil, false, false
+}
+
+func lookupTypeDef(ifaces *schema.Interfaces, name string) *schema.TypeDef {
+	if ifaces.Types != nil {
+		if typ, ok := ifaces.Types[name]; ok {
+			return typ
+		}
+	}
+	if ifaces.WPOTypes != nil {
+		if typ, ok := ifaces.WPOTypes[name]; ok {
+			return typ
+		}
+	}
+	return nil
+}
+
+func paramArity(params []schema.Param) (minArgs, maxArgs int) {
+	maxArgs = len(params)
+	for _, p := range params {
+		if !p.Optional {
+			minArgs++
+		}
+		if p.Variadic {
+			maxArgs = -1 // unbounded
+		}
+	}
+	return minArgs, maxArgs
+}
+
+// specializeElemType narrows "any" to the receiver's element type for
+// built-in methods that must match a restricted collection's type (e.g. list<User>.push).
+func specializeElemType(recv, method, expected string) string {
+	if expected != "any" {
+		return expected
+	}
+	base, genArgs := parser.SplitGeneric(recv)
+	if len(genArgs) != 1 {
+		return expected
+	}
+	switch base {
+	case "list":
+		switch method {
+		case "push", "unshift":
+			return genArgs[0]
+		}
+	case "set":
+		switch method {
+		case "add":
+			return genArgs[0]
+		}
+	}
+	return expected
 }

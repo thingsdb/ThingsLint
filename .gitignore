@@ -1,0 +1,5 @@
+# MsgPack dump files
+*.mp
+
+# Binary
+/tilint

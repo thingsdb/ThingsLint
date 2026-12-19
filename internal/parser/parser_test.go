@@ -187,3 +187,207 @@ func TestParseParenthesizedAndStrayBrace(t *testing.T) {
 		t.Errorf("has_var({(bool(1))}): got %q, want \"bool\"", got)
 	}
 }
+
+func TestParseMethodReceiver(t *testing.T) {
+	src := `
+		s = 'hello';
+		s.upper();
+		[1, 2].push(3);
+	`
+	p, err := Parse(src)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	if len(p.Calls) != 2 {
+		t.Fatalf("expected 2 method calls, got %d", len(p.Calls))
+	}
+	if p.Calls[0].Receiver != "str" || p.Calls[0].Name != "upper" {
+		t.Errorf("call[0]: got %s.%s, want str.upper", p.Calls[0].Receiver, p.Calls[0].Name)
+	}
+	if p.Calls[1].Receiver != "list" || p.Calls[1].Name != "push" {
+		t.Errorf("call[1]: got %s.%s, want list.push", p.Calls[1].Receiver, p.Calls[1].Name)
+	}
+}
+
+func TestParseChainedMethodReturnTypes(t *testing.T) {
+	src := `
+		s = 'hello';
+		n = s.upper().len();
+		has_var(n);
+	`
+	methodRet := func(recv, name string) string {
+		if recv == "str" && name == "upper" {
+			return "str"
+		}
+		if recv == "str" && name == "len" {
+			return "int"
+		}
+		return ""
+	}
+
+	p, err := ParseWithMethodTypes(src, nil, methodRet)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	// Calls: [0]=s.upper(), [1]=.len(), [2]=has_var(n)
+	if p.Calls[1].Receiver != "str" || p.Calls[1].Name != "len" {
+		t.Errorf("call[1]: got %s.%s, want str.len", p.Calls[1].Receiver, p.Calls[1].Name)
+	}
+	if got := p.Calls[2].Args[0].Type; got != "int" {
+		t.Errorf("has_var(n): got %q, want \"int\"", got)
+	}
+}
+
+func TestParseBinaryOperatorTypes(t *testing.T) {
+	src := `
+		has_var(1 + 2);
+		has_var(1 + 2.5);
+		has_var('a' + 'b');
+		has_var(1 == 2);
+		has_var(1 <=> 2);
+		has_var(1 < 2 ? 'yes' : 'no');
+	`
+	p, err := Parse(src)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+
+	want := []string{"int", "float", "str", "bool", "int", "str"}
+	if len(p.Calls) != len(want) {
+		t.Fatalf("expected %d calls, got %d", len(want), len(p.Calls))
+	}
+	for i, w := range want {
+		if got := p.Calls[i].Args[0].Type; got != w {
+			t.Errorf("call[%d]: got %q, want %q", i, got, w)
+		}
+	}
+}
+
+func TestParseClosureReturnHint(t *testing.T) {
+	src := `
+		f = |x: int| -> (str) {
+			if (x > 0) {
+				return x;
+			};
+			'ok';
+		};
+	`
+	p, err := Parse(src)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	if len(p.ReturnChecks) != 2 {
+		t.Fatalf("expected 2 return checks, got %d: %+v", len(p.ReturnChecks), p.ReturnChecks)
+	}
+	if p.ReturnChecks[0].Got != "int" || p.ReturnChecks[0].Expected != "(str)" {
+		t.Errorf("check[0]: got %+v, want Got=int Expected=(str)", p.ReturnChecks[0])
+	}
+	if p.ReturnChecks[1].Got != "str" || p.ReturnChecks[1].Expected != "(str)" {
+		t.Errorf("check[1]: got %+v, want Got=str Expected=(str)", p.ReturnChecks[1])
+	}
+}
+
+func TestParsePropertyChain(t *testing.T) {
+	src := `
+		u = User{name: 'Alice'};
+		u.name.upper();
+	`
+	opts := Options{
+		PropTypeFn: func(recv, prop string) string {
+			if recv == "User" && prop == "name" {
+				return "str"
+			}
+			return ""
+		},
+	}
+
+	p, err := ParseWithOptions(src, opts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	if len(p.Props) != 1 || p.Props[0].Receiver != "User" || p.Props[0].Name != "name" {
+		t.Fatalf("expected 1 prop access User.name, got %+v", p.Props)
+	}
+	if len(p.Calls) != 1 || p.Calls[0].Receiver != "str" || p.Calls[0].Name != "upper" {
+		t.Fatalf("expected 1 call str.upper, got %+v", p.Calls)
+	}
+}
+
+func TestParseTopLevelExpectedReturn(t *testing.T) {
+	src := `
+		if (1) {
+			return 42;
+		};
+		'ok';
+	`
+	p, err := ParseWithOptions(src, Options{ExpectedReturn: "str"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	if len(p.ReturnChecks) != 2 {
+		t.Fatalf("expected 2 return checks, got %d: %+v", len(p.ReturnChecks), p.ReturnChecks)
+	}
+	if p.ReturnChecks[0].Got != "int" || p.ReturnChecks[0].Expected != "str" {
+		t.Errorf("check[0]: got %+v, want Got=int Expected=str", p.ReturnChecks[0])
+	}
+	if p.ReturnChecks[1].Got != "str" || p.ReturnChecks[1].Expected != "str" {
+		t.Errorf("check[1]: got %+v, want Got=str Expected=str", p.ReturnChecks[1])
+	}
+}
+
+func TestParseInitialVars(t *testing.T) {
+	src := `
+		this.name.upper();
+		has_var(count);
+	`
+	opts := Options{
+		InitialVars: map[string]string{
+			"this":  "User",
+			"count": "int",
+		},
+		PropTypeFn: func(recv, prop string) string {
+			if recv == "User" && prop == "name" {
+				return "str"
+			}
+			return ""
+		},
+	}
+
+	p, err := ParseWithOptions(src, opts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(p.Errors) != 0 {
+		t.Fatalf("unexpected parse errors: %v", p.Errors)
+	}
+	if len(p.Props) != 1 || p.Props[0].Receiver != "User" || p.Props[0].Name != "name" {
+		t.Errorf("expected prop User.name, got %+v", p.Props)
+	}
+	if len(p.Calls) != 2 {
+		t.Fatalf("expected 2 calls, got %d", len(p.Calls))
+	}
+	if p.Calls[0].Receiver != "str" || p.Calls[0].Name != "upper" {
+		t.Errorf("call[0]: got %s.%s, want str.upper", p.Calls[0].Receiver, p.Calls[0].Name)
+	}
+	if p.Calls[1].Args[0].Type != "int" {
+		t.Errorf("call[1] arg 0 (count): got %q, want \"int\"", p.Calls[1].Args[0].Type)
+	}
+}

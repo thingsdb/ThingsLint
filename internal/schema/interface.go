@@ -58,4 +58,5 @@ type Param struct {
 	Name     string `msgpack:"name"`
 	Type     string `msgpack:"type"`
 	Optional bool   `msgpack:"optional,omitempty"`
+	Variadic bool   `msgpack:"variadic,omitempty"` // true only for built-in methods/functions like list.push(val...)
 }
