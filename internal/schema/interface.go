@@ -1,0 +1,61 @@
+package schema
+
+type Interfaces struct {
+	Version    string               `msgpack:"version"`
+	Scope      string               `msgpack:"scope"`
+	Root       *Root                `msgpack:"root,omitempty"`
+	Types      map[string]*TypeDef  `msgpack:"types,omitempty"`
+	WPOTypes   map[string]*TypeDef  `msgpack:"wpo_types,omitempty"`
+	Enums      map[string]*EnumDef  `msgpack:"enums,omitempty"`
+	Procedures map[string]*Callable `msgpack:"procedures,omitempty"`
+	Builtins   *Builtins            `msgpack:"builtins,omitempty"`
+}
+
+type Root struct {
+	Kind string            `msgpack:"kind"`           // "thing" or "type"
+	Name string            `msgpack:"name,omitempty"` // when kind == "type"
+	Type string            `msgpack:"type,omitempty"` // when restricted thing
+	Keys map[string]string `msgpack:"keys,omitempty"` // when plain thing
+}
+
+type TypeDef struct {
+	Kind    string               `msgpack:"kind"` // "type" or "wpo_type"
+	Name    string               `msgpack:"name"`
+	Fields  map[string]string    `msgpack:"fields"`
+	Methods map[string]*Callable `msgpack:"methods"`
+}
+
+type EnumDef struct {
+	Kind    string               `msgpack:"kind"` // "enum"
+	Name    string               `msgpack:"name"`
+	Type    string               `msgpack:"type"`
+	Default string               `msgpack:"default"`
+	Members map[string]any       `msgpack:"members"`
+	Methods map[string]*Callable `msgpack:"methods"`
+}
+
+type Builtins struct {
+	Types     map[string]*BuiltinType `msgpack:"types"`
+	Functions map[string]*Callable    `msgpack:"functions"`
+}
+
+type BuiltinType struct {
+	Kind    string               `msgpack:"kind"` // "builtin_type"
+	Name    string               `msgpack:"name"`
+	Methods map[string]*Callable `msgpack:"methods"`
+}
+
+type Callable struct {
+	Kind    string  `msgpack:"kind"` // "method", "procedure", "builtin_function"
+	Name    string  `msgpack:"name"`
+	Owner   string  `msgpack:"owner,omitempty"`
+	Params  []Param `msgpack:"params"`
+	Returns string  `msgpack:"returns"`
+	WSE     bool    `msgpack:"wse"`
+}
+
+type Param struct {
+	Name     string `msgpack:"name"`
+	Type     string `msgpack:"type"`
+	Optional bool   `msgpack:"optional,omitempty"`
+}
