@@ -721,3 +721,174 @@ func TestCheckAll_RootNormalThing(t *testing.T) {
 		t.Errorf("expected push type mismatch on .users.push(1), got: %+v", diags)
 	}
 }
+
+func TestCheckAll_BinOps(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"a": "set<int>",
+			"b": "set<int>",
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "query.ti",
+			Code: `
+				// invalid arithmetic & list addition
+				6 + "f";
+				[1] + [2];
+				.a + .b;
+
+				// invalid bitwise & comparison
+				1 << "a";
+				1 < "a";
+
+				// valid arithmetic
+				6 + 2;
+				6 + 2.5;
+				"a" + "b";
+				"a" * 3;
+				10 / 2;
+				10 % 3;
+
+				// valid bitwise
+				1 & 2;
+				1 | 2;
+				1 ^ 2;
+				1 << 2;
+
+				// valid set operations
+				.a | .b;
+				.a & .b;
+				.a - .b;
+				.a ^ .b;
+				.a <= .b;
+				.a < .b;
+				.a >= .b;
+				.a > .b;
+
+				// valid universal comparisons / logical ops
+				6 == "f";
+				6 != "f";
+				6 <=> "f";
+				true && false;
+				true || false;
+			`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+
+	want := []string{
+		"`+` not supported between `int` and `str`",
+		"`+` not supported between `list` and `list`",
+		"`+` not supported between `set<int>` and `set<int>`",
+		"`<<` not supported between `int` and `str`",
+		"`<` not supported between `int` and `str`",
+	}
+
+	found := make(map[string]bool, len(want))
+	for _, d := range diags {
+		matched := false
+		for _, w := range want {
+			if strings.Contains(d.Message, w) {
+				found[w] = true
+				matched = true
+			}
+		}
+		if !matched {
+			t.Errorf("unexpected diagnostic: %+v", d)
+		}
+	}
+
+	for _, w := range want {
+		if !found[w] {
+			t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
+		}
+	}
+}
+
+func TestCheckAll_IndexElemType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"users":    "list<User>",
+			"user_map": "dict<str:User>",
+			"items":    "list",
+		},
+	}
+	ifaces.Types["User"] = &schema.TypeDef{
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Builtins = &schema.Builtins{
+		Types: map[string]*schema.BuiltinType{
+			"list": {
+				Methods: map[string]*schema.Callable{
+					"push": {
+						Params: []schema.Param{
+							{Name: "item", Type: "any", Variadic: true},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "query.ti",
+			Code: `
+				// valid: list<User>[0] -> User
+				.users[0].name;
+				// invalid: unknown property on User
+				.users[0].nmae;
+
+				// valid: slice keeps list<User>
+				.users[0:2].push(User{name: 'Alice'});
+				// invalid: slice keeps list<User>, so push(1) fails
+				.users[0:2].push(1);
+
+				// valid: dict<str:User>["alice"] -> User
+				.user_map["alice"].name;
+				// invalid: unknown property on User
+				.user_map["alice"].age;
+
+				// valid: untyped list falls back to "" (no false positive)
+				.items[0].anything;
+			`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+
+	want := []string{
+		"unknown property 'nmae' on type 'User'",
+		"expected User, got int",
+		"unknown property 'age' on type 'User'",
+	}
+
+	found := make(map[string]bool, len(want))
+	for _, d := range diags {
+		matched := false
+		for _, w := range want {
+			if strings.Contains(d.Message, w) {
+				found[w] = true
+				matched = true
+			}
+		}
+		if !matched {
+			t.Errorf("unexpected diagnostic: %+v", d)
+		}
+	}
+
+	for _, w := range want {
+		if !found[w] {
+			t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
+		}
+	}
+}

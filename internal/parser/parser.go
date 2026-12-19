@@ -56,6 +56,14 @@ type TypeInst struct {
 	Keys []TypeInstKey
 }
 
+type BinOp struct {
+	Op    string
+	Left  string // inferred type of left operand (e.g. "int", "str", "any")
+	Right string // inferred type of right operand
+	Line  int
+	Col   int
+}
+
 func (e Error) String() string {
 	return fmt.Sprintf("%d:%d: %s", e.Line, e.Col, e.Message)
 }
@@ -66,6 +74,7 @@ type Parser struct {
 	Errors             []Error
 	Calls              []Call
 	Props              []PropAccess
+	BinOps             []BinOp
 	TypeInsts          []TypeInst
 	ReturnChecks       []ReturnCheck
 	scopes             []map[string]string
@@ -544,47 +553,95 @@ func (p *Parser) parseExpr(minPrec int) string {
 			continue
 		}
 		rhsType := p.parseExpr(prec + 1)
+		p.BinOps = append(p.BinOps, BinOp{
+			Op:    op.Literal,
+			Left:  typ,
+			Right: rhsType,
+			Line:  op.Line,
+			Col:   op.Col,
+		})
 		typ = inferBinaryType(op.Kind, typ, rhsType)
 	}
 	return typ
 }
 
 func inferBinaryType(op lexer.Kind, lhs, rhs string) string {
+	isSet := func(t string) bool {
+		base, _ := SplitGeneric(t)
+		return base == "set"
+	}
+	isNum := func(t string) bool {
+		return t == "int" || t == "float"
+	}
+
 	switch op {
 	case lexer.Eq, lexer.NotEq, lexer.LtEq, lexer.GtEq, lexer.Lt, lexer.Gt,
 		lexer.And, lexer.Or:
 		return "bool"
 	case lexer.Spaceship:
 		return "int"
-	case lexer.Shl, lexer.Shr, lexer.Amp, lexer.Caret, lexer.Pipe:
+	case lexer.Shl, lexer.Shr:
 		if lhs == "int" && rhs == "int" {
 			return "int"
+		}
+		return ""
+	case lexer.Amp, lexer.Caret, lexer.Pipe:
+		if lhs == "int" && rhs == "int" {
+			return "int"
+		}
+		if isSet(lhs) && isSet(rhs) {
+			if lhs == rhs {
+				return lhs
+			}
+			return "set"
 		}
 		return ""
 	case lexer.Plus:
 		if lhs == "str" && rhs == "str" {
 			return "str"
 		}
-		if lhs == "list" && rhs == "list" {
-			return "list"
-		}
-		if lhs == "float" || rhs == "float" {
-			return "float"
+		if lhs == "bytes" && rhs == "bytes" {
+			return "bytes"
 		}
 		if lhs == "int" && rhs == "int" {
 			return "int"
+		}
+		if isNum(lhs) && isNum(rhs) {
+			return "float"
 		}
 		return ""
-	case lexer.Minus, lexer.Star, lexer.Percent:
-		if lhs == "float" || rhs == "float" {
-			return "float"
-		}
+	case lexer.Minus:
 		if lhs == "int" && rhs == "int" {
 			return "int"
+		}
+		if isNum(lhs) && isNum(rhs) {
+			return "float"
+		}
+		if isSet(lhs) && isSet(rhs) {
+			return lhs
+		}
+		return ""
+	case lexer.Star:
+		if lhs == "int" && rhs == "int" {
+			return "int"
+		}
+		if isNum(lhs) && isNum(rhs) {
+			return "float"
+		}
+		if (lhs == "str" && rhs == "int") || (lhs == "int" && rhs == "str") {
+			return "str"
+		}
+		return ""
+	case lexer.Percent:
+		if lhs == "int" && rhs == "int" {
+			return "int"
+		}
+		if isNum(lhs) && isNum(rhs) {
+			return "float"
 		}
 		return ""
 	case lexer.Slash:
-		if (lhs == "int" || lhs == "float") && (rhs == "int" || rhs == "float") {
+		if isNum(lhs) && isNum(rhs) {
 			return "float"
 		}
 		return ""
@@ -701,14 +758,33 @@ func (p *Parser) parsePostfix(recv string) string {
 	for {
 		switch p.peek().Kind {
 		case lexer.LBracket:
-			p.parseIndex()
-			recv = "" // element type not inferred yet
+			isSlice := p.parseIndex()
+			if isSlice {
+				// Slicing keeps the collection type (e.g. list<User>[0:2] -> list<User>)
+				continue
+			}
+			recv = indexElemType(recv)
 		case lexer.Dot, lexer.DotDot:
 			recv = p.parseChain(recv)
 		default:
 			return recv
 		}
 	}
+}
+
+func indexElemType(recv string) string {
+	base, args := SplitGeneric(recv)
+	switch base {
+	case "list":
+		if len(args) == 1 {
+			return args[0]
+		}
+	case "dict":
+		if len(args) == 2 {
+			return args[1]
+		}
+	}
+	return ""
 }
 
 func (p *Parser) peekAt(offset int) lexer.Token {
@@ -752,7 +828,8 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 	return args, hasBang
 }
 
-func (p *Parser) parseIndex() {
+func (p *Parser) parseIndex() bool {
+	isSlice := false
 	p.expect(lexer.LBracket, "expected '['")
 	// Slice: up to 3 parts separated by ':'
 	for i := 0; i < 3; i++ {
@@ -762,12 +839,14 @@ func (p *Parser) parseIndex() {
 		if !p.match(lexer.Colon) {
 			break
 		}
+		isSlice = true
 	}
 	p.expect(lexer.RBracket, "expected ']'")
 	if isAssign(p.peek().Kind) {
 		p.advance()
 		p.parseStatement()
 	}
+	return isSlice
 }
 
 func (p *Parser) parseChain(recv string) string {
