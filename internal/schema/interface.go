@@ -1,14 +1,15 @@
 package schema
 
 type Interfaces struct {
-	Version    string               `msgpack:"version"`
-	Scope      string               `msgpack:"scope"`
-	Root       *Root                `msgpack:"root,omitempty"`
-	Types      map[string]*TypeDef  `msgpack:"types,omitempty"`
-	WPOTypes   map[string]*TypeDef  `msgpack:"wpo_types,omitempty"`
-	Enums      map[string]*EnumDef  `msgpack:"enums,omitempty"`
-	Procedures map[string]*Callable `msgpack:"procedures,omitempty"`
-	Builtins   *Builtins            `msgpack:"builtins,omitempty"`
+	Version    string                `msgpack:"version"`
+	Scope      string                `msgpack:"scope"`
+	Root       *Root                 `msgpack:"root,omitempty"`
+	Types      map[string]*TypeDef   `msgpack:"types,omitempty"`
+	WPOTypes   map[string]*TypeDef   `msgpack:"wpo_types,omitempty"`
+	Enums      map[string]*EnumDef   `msgpack:"enums,omitempty"`
+	Procedures map[string]*Callable  `msgpack:"procedures,omitempty"`
+	Modules    map[string]*ModuleDef `msgpack:"modules,omitempty" json:"modules,omitempty"`
+	Builtins   *Builtins             `msgpack:"builtins,omitempty"`
 }
 
 type Root struct {
@@ -34,6 +35,12 @@ type EnumDef struct {
 	Default string               `msgpack:"default"`
 	Members map[string]any       `msgpack:"members"`
 	Methods map[string]*Callable `msgpack:"methods"`
+}
+
+type ModuleDef struct {
+	Kind    string               `msgpack:"kind" json:"kind"`
+	Name    string               `msgpack:"name" json:"name"`
+	Methods map[string]*Callable `msgpack:"methods,omitempty" json:"methods,omitempty"`
 }
 
 type Builtins struct {

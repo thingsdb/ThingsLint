@@ -88,6 +88,7 @@ type Parser struct {
 	propTypeFn         func(recv, prop string) string
 	rootType           string
 	inFuture           int
+	closureDefaults    []string
 }
 
 func Parse(src string) (*Parser, error) {
@@ -142,6 +143,7 @@ type Options struct {
 	ExpectedReturn     string
 	InitialVars        map[string]string
 	RootType           string
+	ClosureDefaults    []string
 }
 
 func ParseWithOptions(src string, opts Options) (*Parser, error) {
@@ -153,6 +155,7 @@ func ParseWithOptions(src string, opts Options) (*Parser, error) {
 		methodReturnTypeFn: opts.MethodReturnTypeFn,
 		propTypeFn:         opts.PropTypeFn,
 		rootType:           opts.RootType,
+		closureDefaults:    opts.ClosureDefaults,
 	}
 	for name, typ := range opts.InitialVars {
 		p.setVar(name, typ)
@@ -274,7 +277,7 @@ func (p *Parser) parseProgram() {
 		}
 	}
 
-	if hasStmt && len(p.returnStack) > 0 && p.returnStack[0] != "" && lastType != "" {
+	if hasStmt && len(p.returnStack) > 0 && p.returnStack[0] != "" && lastType != "" && !strings.HasPrefix(lastType, "closure(") {
 		p.ReturnChecks = append(p.ReturnChecks, ReturnCheck{
 			Line:     lastTok.Line,
 			Col:      lastTok.Col,
@@ -308,9 +311,10 @@ func (p *Parser) parseStatement() string {
 	case lexer.KwFor:
 		p.parseFor()
 		return ""
-	case lexer.Pipe:
-		p.parseClosure()
-		return "closure"
+	case lexer.Pipe, lexer.Or:
+		defaults := p.closureDefaults
+		p.closureDefaults = nil // consume so nested closures don't inherit them
+		return p.parseClosureWithDefaults(defaults)
 	default:
 		return p.parseExpr(0)
 	}
@@ -380,14 +384,15 @@ func (p *Parser) parseFor() {
 	p.parseStatement()
 }
 
-func (p *Parser) parseClosure() {
-	p.parseClosureWithDefaults(nil)
+func (p *Parser) parseClosure() string {
+	return p.parseClosureWithDefaults(nil)
 }
 
-func (p *Parser) parseClosureWithDefaults(defaults []string) {
+func (p *Parser) parseClosureWithDefaults(defaults []string) string {
 	p.pushScope()
 	defer p.popScope()
 
+	var paramTypes []string
 	if p.match(lexer.Or) {
 		// empty parameter list: ||
 	} else {
@@ -396,15 +401,19 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) {
 		if p.peek().Kind != lexer.Pipe {
 			for {
 				param, ok := p.expect(lexer.Ident, "expected parameter name")
+				pt := "any"
 				if p.match(lexer.Colon) {
 					start := p.pos
 					p.skipTypeHint(false)
 					if ok && p.pos > start {
-						p.setVar(param.Literal, p.joinTokens(start, p.pos))
+						pt = p.joinTokens(start, p.pos)
+						p.setVar(param.Literal, pt)
 					}
 				} else if ok && paramIdx < len(defaults) && defaults[paramIdx] != "" {
-					p.setVar(param.Literal, defaults[paramIdx])
+					pt = defaults[paramIdx]
+					p.setVar(param.Literal, pt)
 				}
+				paramTypes = append(paramTypes, pt)
 				paramIdx++
 				if !p.match(lexer.Comma) || p.peek().Kind == lexer.Pipe {
 					break
@@ -438,6 +447,12 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) {
 			Expected: retHint,
 		})
 	}
+
+	ret := retHint
+	if ret == "" {
+		ret = "(any)"
+	}
+	return fmt.Sprintf("closure(%s)->%s", strings.Join(paramTypes, ","), ret)
 }
 
 func (p *Parser) joinTokens(start, end int) string {
@@ -760,8 +775,7 @@ func (p *Parser) parsePrimary() string {
 		}
 		return p.parseChain(recv, true)
 	case lexer.Pipe, lexer.Or:
-		p.parseClosure()
-		return "closure"
+		return p.parseClosure()
 	default:
 		p.errorf(t.Line, t.Col, "unexpected token %q", t.Literal)
 		if t.Kind != lexer.EOF && t.Kind != lexer.Semi && t.Kind != lexer.RBrace {
@@ -876,7 +890,14 @@ func (p *Parser) parseIndex() bool {
 func (p *Parser) parseChain(recv string, isChained bool) string {
 
 	for p.match(lexer.Dot, lexer.DotDot) {
-		ident, ok := p.expect(lexer.Ident, "expected property or method name")
+		var ident lexer.Token
+		var ok bool
+		if p.peek().Kind == lexer.KwElse {
+			ident = p.advance()
+			ok = true
+		} else {
+			ident, ok = p.expect(lexer.Ident, "expected property or method name")
+		}
 		if p.peek().Kind == lexer.LParen {
 			inferred := closureParamDefaults(recv, ident.Literal)
 			args, hasBang := p.parseCall(inferred)

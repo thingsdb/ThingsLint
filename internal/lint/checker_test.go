@@ -1649,14 +1649,39 @@ func TestCheckAll_ClosureVariables(t *testing.T) {
 		wantSub string // empty means expect no diagnostics
 	}{
 		{
-			name:    "local typed closure variable is callable",
+			name:    "local typed closure variable called with valid arg",
 			src:     schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(\"Iris\");"},
 			wantSub: "",
+		},
+		{
+			name:    "local typed closure variable rejects wrong arg type",
+			src:     schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(1);"},
+			wantSub: "'greet' argument 1 (arg1): expected str, got int",
+		},
+		{
+			name:    "local typed closure variable rejects missing arg",
+			src:     schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet();"},
+			wantSub: "'greet' expects 1 argument(s), got 0",
+		},
+		{
+			name:    "local typed closure variable rejects extra arg",
+			src:     schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(\"Iris\", \"Bob\");"},
+			wantSub: "'greet' expects 1 argument(s), got 2",
 		},
 		{
 			name:    "local zero-arg closure variable is callable",
 			src:     schema.Source{Name: "test.ti", Code: "ping = || 1; ping();"},
 			wantSub: "",
+		},
+		{
+			name:    "local zero-arg closure variable rejects unexpected arg",
+			src:     schema.Source{Name: "test.ti", Code: "ping = || 1; ping(42);"},
+			wantSub: "'ping' expects 0 argument(s), got 1",
+		},
+		{
+			name:    "local multi-param closure checks second arg type",
+			src:     schema.Source{Name: "test.ti", Code: "add = |a: int, b: int| a + b; add(1, \"two\");"},
+			wantSub: "'add' argument 2 (arg2): expected int, got str",
 		},
 		{
 			name:    "closure-typed parameter accepts any args",
@@ -1685,6 +1710,438 @@ func TestCheckAll_ClosureVariables(t *testing.T) {
 				}
 			}
 			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_ListFindPreservesElementType(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"find": {
+							Returns: "any",
+							Params: []schema.Param{
+								{Name: "callback", Type: "closure"},
+								{Name: "alt", Type: "any", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "thing",
+			Keys: map[string]string{
+				"users": "list<User>",
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "valid property on list.find result",
+			code:    `.users.find(|x, y| x).name;`,
+			wantSub: "",
+		},
+		{
+			name:    "unknown property on list.find result is rejected",
+			code:    `.users.find(|x, y| x).x;`,
+			wantSub: "unknown property 'x' on type 'User'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_Modules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"future": {
+					Methods: map[string]*schema.Callable{
+						"then": {
+							Returns: "self",
+							Params: []schema.Param{
+								{Name: "callback", Type: "closure"},
+							},
+						},
+						"else": {
+							Returns: "self",
+							Params: []schema.Param{
+								{Name: "callback", Type: "closure"},
+							},
+						},
+					},
+				},
+			},
+		},
+		Modules: map[string]*schema.ModuleDef{
+			"mysqlendpoint": {
+				Kind: "module",
+				Name: "mysqlendpoint",
+				Methods: map[string]*schema.Callable{
+					"info": {
+						Returns: "future<any>",
+						Params: []schema.Param{
+							{Name: "encryption_key", Type: "any"},
+						},
+					},
+					"reload": {
+						Returns: "future<any>",
+						Params:  []schema.Param{},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "valid module call with arg and chained then/else",
+			code:    `mysqlendpoint.info("secret").then(|res| res).else(|err| err);`,
+			wantSub: "",
+		},
+		{
+			name:    "valid zero-arg module call",
+			code:    `mysqlendpoint.reload();`,
+			wantSub: "",
+		},
+		{
+			name:    "missing required module arg",
+			code:    `mysqlendpoint.info();`,
+			wantSub: "expects 1 argument(s), got 0",
+		},
+		{
+			name:    "unexpected arg on zero-arg module method",
+			code:    `mysqlendpoint.reload(1);`,
+			wantSub: "expects 0 argument(s), got 1",
+		},
+		{
+			name:    "unknown module method",
+			code:    `mysqlendpoint.nope();`,
+			wantSub: "unknown method 'nope'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_Tasks(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"task": {
+					Methods: map[string]*schema.Callable{
+						"again_in": {
+							Returns: "nil",
+							Params: []schema.Param{
+								{Name: "unit", Type: "str"},
+								{Name: "amount", Type: "int"},
+							},
+						},
+					},
+				},
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		src      schema.Source
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid task with typed arg",
+			src: schema.Source{
+				Name: "task:4",
+				Code: `|task,user|{task.again_in('minutes',5);user.name;}`,
+				Args: []string{"User"},
+			},
+		},
+		{
+			name: "unknown property on task arg",
+			src: schema.Source{
+				Name: "task:5",
+				Code: `|task,user|{task.again_in('minutes',5);user.namee;}`,
+				Args: []string{"User"},
+			},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 'namee' on type 'User'",
+		},
+		{
+			name: "zero-arg task closure",
+			src: schema.Source{
+				Name: "task:6",
+				Code: `||6/0`,
+			},
+		},
+		{
+			name: "unknown method on task",
+			src: schema.Source{
+				Name: "task:7",
+				Code: `|task|{task.nope();}`,
+			},
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'nope' on type 'task'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_LiveMethodClosureReturn(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+			},
+			"Root": {
+				Fields: map[string]string{
+					"users": "list<User>",
+				},
+				Methods: map[string]*schema.Callable{
+					"add_user": {
+						Returns: "User",
+						Params: []schema.Param{
+							{Name: "this", Type: "Root"},
+							{Name: "name", Type: "str"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		src      schema.Source
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid live method closure returning declared type",
+			src: schema.Source{
+				Name: "type:Root.add_user",
+				Code: `|this, name: str| -> (User) { User{name: name}; }`,
+			},
+		},
+		{
+			name: "live method closure with wrong body return type",
+			src: schema.Source{
+				Name: "type:Root.add_user",
+				Code: `|this, name: str| -> (User) { 123; }`,
+			},
+			wantCode: CodeReturnTypeMismatch,
+			wantMsg:  "expected (User), got int",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestUnwrapUnion(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     string
+		want   []string
+		wantOK bool
+	}{
+		{
+			name:   "simple parenthesized union",
+			in:     "(int | float | str | bytes | thing | typed)",
+			want:   []string{"int", "float", "str", "bytes", "thing", "typed"},
+			wantOK: true,
+		},
+		{
+			name:   "nested generics and unions",
+			in:     "(list<(int | str)> | dict<str:int> | nil)",
+			want:   []string{"list<(int | str)>", "dict<str:int>", "nil"},
+			wantOK: true,
+		},
+		{
+			name:   "single parenthesized type is not a union",
+			in:     "(User)",
+			wantOK: false,
+		},
+		{
+			name:   "plain type",
+			in:     "str",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := unwrapUnion(tc.in)
+			if ok != tc.wantOK {
+				t.Fatalf("unwrapUnion(%q) ok = %v, want %v (got %v)", tc.in, ok, tc.wantOK, got)
+			}
+			if !ok {
+				return
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("unwrapUnion(%q) = %v, want %v", tc.in, got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Fatalf("unwrapUnion(%q)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_UnionMethodLookup(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"len": {Returns: "int"},
+					},
+				},
+			},
+		},
+		Enums: map[string]*schema.EnumDef{
+			"Role": {
+				Methods: map[string]*schema.Callable{
+					"len": {
+						Returns: "int",
+						Params: []schema.Param{
+							{Name: "this", Type: "(int | float | str | bytes | thing | typed)"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "known method on one union member",
+			code: `|this| -> (int) { this.len(); }`,
+		},
+		{
+			name:     "unknown method on all union members",
+			code:     `|this| -> (int) { this.nope(); }`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'nope' on type '(int | float | str | bytes | thing | typed)'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "enum:Role.len", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
 		})
 	}
 }

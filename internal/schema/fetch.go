@@ -7,7 +7,6 @@ import (
 	"time"
 
 	thingsdb "github.com/thingsdb/go-thingsdb"
-	"github.com/vmihailenco/msgpack/v5"
 )
 
 type ConnConfig struct {
@@ -27,12 +26,18 @@ const interfacesQuery = `interfaces({
 	include_wpo_types: true,
 	include_enums: true,
 	include_procedures: true,
+	include_modules: true,
 });`
 
 const liveSourcesQuery = `{
 	procedures: procedures_info(),
 	types: types_info(),
 	enums: enums_info(),
+	tasks: tasks().map(|t| {
+		id: t.id(),
+		code: t.closure(),
+		args: t.args().map(|a| type(a)),
+	}),
 };`
 
 func Fetch(cfg ConnConfig) (*Interfaces, error) {
@@ -42,21 +47,9 @@ func Fetch(cfg ConnConfig) (*Interfaces, error) {
 	}
 	defer conn.Close()
 
-	var raw []byte
-	res, err := conn.Query(cfg.Scope, interfacesQuery, nil)
-	if err != nil {
-		return nil, fmt.Errorf("query interfaces: %w", err)
-	}
-
-	// Re-encode to msgpack bytes (or decode directly if your go-thingsdb exposes raw bytes)
-	raw, err = msgpack.Marshal(res)
-	if err != nil {
-		return nil, fmt.Errorf("marshal interfaces: %w", err)
-	}
-
 	var out Interfaces
-	if err := msgpack.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("decode interfaces: %w", err)
+	if err := conn.QueryInto(cfg.Scope, interfacesQuery, nil, &out); err != nil {
+		return nil, fmt.Errorf("query interfaces: %w", err)
 	}
 	return &out, nil
 }
@@ -81,6 +74,11 @@ type liveSourcesResp struct {
 		Name    string                `msgpack:"name"`
 		Methods map[string]methodInfo `msgpack:"methods"`
 	} `msgpack:"enums"`
+	Tasks []struct {
+		ID   int64    `msgpack:"id"`
+		Code string   `msgpack:"code"`
+		Args []string `msgpack:"args"`
+	} `msgpack:"tasks"`
 }
 
 // FetchSources queries procedures_info(), types_info(), and enums_info()
@@ -92,19 +90,9 @@ func FetchSources(cfg ConnConfig) ([]Source, error) {
 	}
 	defer conn.Close()
 
-	res, err := conn.Query(cfg.Scope, liveSourcesQuery, nil)
-	if err != nil {
-		return nil, fmt.Errorf("query live sources: %w", err)
-	}
-
-	raw, err := msgpack.Marshal(res)
-	if err != nil {
-		return nil, fmt.Errorf("marshal live sources: %w", err)
-	}
-
 	var resp liveSourcesResp
-	if err := msgpack.Unmarshal(raw, &resp); err != nil {
-		return nil, fmt.Errorf("decode live sources: %w", err)
+	if err := conn.QueryInto(cfg.Scope, liveSourcesQuery, nil, &resp); err != nil {
+		return nil, fmt.Errorf("query live sources: %w", err)
 	}
 
 	var sources []Source
@@ -141,6 +129,14 @@ func FetchSources(cfg ConnConfig) ([]Source, error) {
 				Code: m.Definition,
 			})
 		}
+	}
+
+	for _, t := range resp.Tasks {
+		sources = append(sources, Source{
+			Name: fmt.Sprintf("task:%d", t.ID),
+			Code: t.Code,
+			Args: t.Args,
+		})
 	}
 
 	return sources, nil

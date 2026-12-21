@@ -73,7 +73,36 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		return ""
 	}
 
-	lookupMethodReturn := func(recv, name string) string {
+	var lookupMethodReturn func(recv, name string) string
+	lookupMethodReturn = func(recv, name string) string {
+		if members, ok := unwrapUnion(recv); ok {
+			for _, m := range members {
+				if c := lookupMethodReturn(m, name); c != "" {
+					return c
+				}
+			}
+			return ""
+		}
+		base, args := parser.SplitGeneric(recv)
+		if len(args) == 1 {
+			switch base {
+			case "list":
+				switch name {
+				case "find":
+					return args[0]
+				case "filter", "sort", "reverse", "unique":
+					return recv
+				}
+			case "set":
+				switch name {
+				case "find":
+					return args[0]
+				case "filter":
+					return recv
+				}
+			}
+		}
+
 		if m := lookupMethod(ifaces, recv, name); m != nil {
 			return types.SubstituteSelf(m.Returns, recv)
 		}
@@ -82,6 +111,11 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 	expectedRet, initVars, isWSE, isCallable := sourceMeta(ifaces, src)
 
+	var closureDefaults []string
+	if strings.HasPrefix(src.Name, "task:") {
+		closureDefaults = append([]string{"task"}, src.Args...)
+	}
+
 	p, _ := parser.ParseWithOptions(src.Code, parser.Options{
 		ReturnTypeFn:       lookupReturn,
 		MethodReturnTypeFn: lookupMethodReturn,
@@ -89,9 +123,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			typ, _ := lookupProp(ifaces, recv, name)
 			return typ
 		},
-		ExpectedReturn: expectedRet,
-		InitialVars:    initVars,
-		RootType:       rootReceiverName(ifaces.Root),
+		ExpectedReturn:  expectedRet,
+		InitialVars:     initVars,
+		RootType:        rootReceiverName(ifaces.Root),
+		ClosureDefaults: closureDefaults,
 	})
 
 	for _, prop := range p.Props {
@@ -394,6 +429,14 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 }
 
 func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable {
+	if members, ok := unwrapUnion(recv); ok {
+		for _, m := range members {
+			if c := lookupMethod(ifaces, m, name); c != nil {
+				return c
+			}
+		}
+		return nil
+	}
 	m, _ := lookupCallable(ifaces, parser.Call{
 		IsMethod: true,
 		Receiver: recv,
@@ -444,10 +487,14 @@ func lookupProp(ifaces *schema.Interfaces, recv, name string) (string, bool) {
 }
 
 func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn string, initVars map[string]string, isWSE bool, isCallable bool) {
-	if src.IsFile {
-		return "", nil, false, false
-	}
 	initVars = map[string]string{}
+	for name := range ifaces.Modules {
+		initVars[name] = "module:" + name
+	}
+
+	if src.IsFile {
+		return "", initVars, false, false
+	}
 
 	addParams := func(params []schema.Param) {
 		for _, param := range params {
@@ -490,8 +537,27 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 				}
 			}
 		}
+	case strings.HasPrefix(src.Name, "module:"):
+		rest := strings.TrimPrefix(src.Name, "module:")
+		owner, name, ok := strings.Cut(rest, ".")
+		if ok && ifaces.Modules != nil {
+			if en, ok := ifaces.Modules[owner]; ok && en.Methods != nil {
+				if m, ok := en.Methods[name]; ok {
+					addParams(m.Params)
+					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
+				}
+			}
+		}
+	case strings.HasPrefix(src.Name, "task:"):
+		// Task closures always receive a `task` as their first argument.
+		// If the closure is written `|task, user| { ... }`, the parser's
+		// own closure parameter scope handles the parameter names, and
+		// seeding `task` helps when it's referenced directly.
+		initVars["task"] = "task"
+		return "", initVars, true, true
 	}
-	return "", nil, false, false
+
+	return "", initVars, false, false
 }
 
 func lookupTypeDef(ifaces *schema.Interfaces, name string) *schema.TypeDef {
@@ -684,7 +750,27 @@ func isBuiltinCollectionMutator(call parser.Call) bool {
 
 func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callable, bool) {
 	if call.IsMethod {
+		if members, ok := unwrapUnion(call.Receiver); ok {
+			for _, m := range members {
+				sub := call
+				sub.Receiver = m
+				if c, found := lookupCallable(ifaces, sub); found {
+					return c, true
+				}
+			}
+			return nil, false
+		}
 		if call.Receiver == "" || call.Receiver == "any" {
+			return nil, false
+		}
+		if modName, ok := strings.CutPrefix(call.Receiver, "module:"); ok {
+			if ifaces.Modules != nil {
+				if mod, exists := ifaces.Modules[modName]; exists && mod.Methods != nil {
+					if m, exists := mod.Methods[call.Name]; exists {
+						return m, false
+					}
+				}
+			}
 			return nil, false
 		}
 		base, _ := parser.SplitGeneric(call.Receiver)
@@ -732,13 +818,8 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 		return nil, false
 	}
 
-	if call.VarType == "closure" {
-		return &schema.Callable{
-			Returns: "any",
-			Params: []schema.Param{
-				{Name: "args", Type: "any", Optional: true, Variadic: true},
-			},
-		}, true
+	if fn := parseClosureSig(call.VarType); fn != nil {
+		return fn, true
 	}
 
 	if ifaces.Builtins != nil && ifaces.Builtins.Functions != nil {
@@ -791,4 +872,73 @@ func isReadOnlyProp(ifaces *schema.Interfaces, recv, name string) bool {
 		}
 	}
 	return false
+}
+
+func parseClosureSig(sig string) *schema.Callable {
+	if sig == "closure" {
+		return &schema.Callable{
+			Returns: "any",
+			Params: []schema.Param{
+				{Name: "args", Type: "any", Optional: true, Variadic: true},
+			},
+		}
+	}
+	if !strings.HasPrefix(sig, "closure(") {
+		return nil
+	}
+	rest := strings.TrimPrefix(sig, "closure(")
+	paramStr, ret, ok := strings.Cut(rest, ")->")
+	if !ok {
+		return nil
+	}
+	var params []schema.Param
+	if strings.TrimSpace(paramStr) != "" {
+		for i, pt := range strings.Split(paramStr, ",") {
+			params = append(params, schema.Param{
+				Name: fmt.Sprintf("arg%d", i+1),
+				Type: strings.TrimSpace(pt),
+			})
+		}
+	}
+	return &schema.Callable{
+		Returns: ret,
+		Params:  params,
+	}
+}
+
+// unwrapUnion returns the member types if t is a parenthesized union like
+// "(int | str | bytes)". Otherwise it returns nil, false.
+func unwrapUnion(t string) ([]string, bool) {
+	t = strings.TrimSpace(t)
+	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
+		return nil, false
+	}
+	inner := t[1 : len(t)-1]
+	var parts []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(inner); i++ {
+		switch inner[i] {
+		case '(', '<', '{', '[':
+			depth++
+		case ')', '>', '}', ']':
+			if depth > 0 {
+				depth--
+			}
+		case '|':
+			if depth == 0 {
+				if p := strings.TrimSpace(inner[start:i]); p != "" {
+					parts = append(parts, p)
+				}
+				start = i + 1
+			}
+		}
+	}
+	if p := strings.TrimSpace(inner[start:]); p != "" {
+		parts = append(parts, p)
+	}
+	if len(parts) <= 1 {
+		return nil, false
+	}
+	return parts, true
 }

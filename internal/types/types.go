@@ -76,7 +76,7 @@ func (t *Type) String() string {
 
 // Parse parses a ThingsDB type hint string into a Type AST.
 func Parse(src string) (*Type, error) {
-	p := &parser{src: src}
+	p := &parserTp{src: src}
 	p.skipWS()
 	if p.pos >= len(p.src) {
 		return nil, fmt.Errorf("empty type hint")
@@ -182,28 +182,12 @@ func IsAssignable(got, expected *Type) bool {
 	return false
 }
 
-// IsCompatible parses both strings and checks IsAssignable.
-// Falls back to string equality if either hint cannot be parsed.
-func IsCompatible(got, expected string) bool {
-	got = strings.TrimSpace(got)
-	expected = strings.TrimSpace(expected)
-	if expected == "" || expected == "any" || got == expected {
-		return true
-	}
-	gt, errG := Parse(got)
-	et, errE := Parse(expected)
-	if errG != nil || errE != nil {
-		return false
-	}
-	return IsAssignable(gt, et)
-}
-
-type parser struct {
+type parserTp struct {
 	src string
 	pos int
 }
 
-func (p *parser) skipWS() {
+func (p *parserTp) skipWS() {
 	for p.pos < len(p.src) {
 		switch p.src[p.pos] {
 		case ' ', '\t', '\r', '\n':
@@ -214,14 +198,14 @@ func (p *parser) skipWS() {
 	}
 }
 
-func (p *parser) peek() byte {
+func (p *parserTp) peek() byte {
 	if p.pos >= len(p.src) {
 		return 0
 	}
 	return p.src[p.pos]
 }
 
-func (p *parser) parseHint() (*Type, error) {
+func (p *parserTp) parseHint() (*Type, error) {
 	p.skipWS()
 	c := p.peek()
 	switch c {
@@ -318,7 +302,7 @@ func (p *parser) parseHint() (*Type, error) {
 	return &Type{Kind: KindNamed, Name: name}, nil
 }
 
-func (p *parser) parseUnion() (*Type, error) {
+func (p *parserTp) parseUnion() (*Type, error) {
 	p.pos++ // '('
 	var members []*Type
 	for {
@@ -342,7 +326,7 @@ func (p *parser) parseUnion() (*Type, error) {
 	return &Type{Kind: KindUnion, Union: members}, nil
 }
 
-func (p *parser) parseInline() (*Type, error) {
+func (p *parserTp) parseInline() (*Type, error) {
 	p.pos++ // '{'
 	fields := map[string]*Type{}
 	p.skipWS()
@@ -385,7 +369,7 @@ func (p *parser) parseInline() (*Type, error) {
 	return &Type{Kind: KindInline, Fields: fields}, nil
 }
 
-func (p *parser) parseTuple() (*Type, error) {
+func (p *parserTp) parseTuple() (*Type, error) {
 	p.pos++ // '['
 	var elems []*Type
 	p.skipWS()
@@ -419,7 +403,7 @@ func (p *parser) parseTuple() (*Type, error) {
 	return &Type{Kind: KindTuple, Tuple: elems}, nil
 }
 
-func (p *parser) parseString() (*Type, error) {
+func (p *parserTp) parseString() (*Type, error) {
 	quote := p.src[p.pos]
 	start := p.pos
 	p.pos++
@@ -437,7 +421,7 @@ func (p *parser) parseString() (*Type, error) {
 	return nil, fmt.Errorf("unterminated string literal in type hint")
 }
 
-func (p *parser) parseInt() (*Type, error) {
+func (p *parserTp) parseInt() (*Type, error) {
 	start := p.pos
 	if p.peek() == '-' || p.peek() == '+' {
 		p.pos++
@@ -451,7 +435,7 @@ func (p *parser) parseInt() (*Type, error) {
 	return &Type{Kind: KindInt, Name: p.src[start:p.pos]}, nil
 }
 
-func (p *parser) parseName() (string, error) {
+func (p *parserTp) parseName() (string, error) {
 	start := p.pos
 	for p.pos < len(p.src) {
 		c := p.src[p.pos]

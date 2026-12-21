@@ -106,3 +106,118 @@ func TestSubstituteSelf(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitTopLevel(t *testing.T) {
+	tests := []struct {
+		name string
+		s    string
+		sep  byte
+		want []string
+	}{
+		{
+			name: "union with inline thing shape",
+			s:    "int | {day: int, gmt_offset: int, hour: int}",
+			sep:  '|',
+			want: []string{"int", "{day: int, gmt_offset: int, hour: int}"},
+		},
+		{
+			name: "inline thing fields with nested union and generic",
+			s:    "day: int, meta: (str | nil), tags: list<str>",
+			sep:  ',',
+			want: []string{"day: int", "meta: (str | nil)", "tags: list<str>"},
+		},
+		{
+			name: "empty string returns nil",
+			s:    "",
+			sep:  '|',
+			want: nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := splitTopLevel(tc.s, tc.sep)
+			if len(got) != len(tc.want) {
+				t.Fatalf("splitTopLevel(%q, %q) = %#v, want %#v", tc.s, tc.sep, got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Fatalf("splitTopLevel(%q, %q)[%d] = %q, want %q", tc.s, tc.sep, i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestIsCompatible_InlineThingShapes(t *testing.T) {
+	tests := []struct {
+		name     string
+		got      string
+		expected string
+		want     bool
+	}{
+		{
+			name:     "int matches datetime.extract union",
+			got:      "int",
+			expected: "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+			want:     true,
+		},
+		{
+			name:     "generic thing matches datetime.extract union",
+			got:      "thing",
+			expected: "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+			want:     true,
+		},
+		{
+			name:     "str rejected by datetime.extract union",
+			got:      "str",
+			expected: "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+			want:     false,
+		},
+		{
+			name:     "inline thing matches generic thing",
+			got:      "{day: int, hour: int}",
+			expected: "thing",
+			want:     true,
+		},
+		{
+			name:     "superset inline thing matches subset expected shape",
+			got:      "{day: int, hour: int, minute: int}",
+			expected: "{day: int, hour: int}",
+			want:     true,
+		},
+		{
+			name:     "inline thing missing required field fails",
+			got:      "{day: int}",
+			expected: "{day: int, hour: int}",
+			want:     false,
+		},
+		{
+			name:     "inline thing with wrong field type fails",
+			got:      "{day: str}",
+			expected: "{day: int}",
+			want:     false,
+		},
+		{
+			name:     "nested inline thing shape matches",
+			got:      "{pos: {x: int, y: int}}",
+			expected: "{pos: {x: int}}",
+			want:     true,
+		},
+		{
+			name:     "union got where all branches match inline shape",
+			got:      "(int | {day: int})",
+			expected: "(int | {day: int, hour: int})",
+			want:     false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := IsCompatible(tc.got, tc.expected)
+			if got != tc.want {
+				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
+			}
+		})
+	}
+}
