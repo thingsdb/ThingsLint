@@ -1,6 +1,10 @@
 package types
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/thingsdb/ThingsLint/internal/parser"
+)
 
 func TestParseHints(t *testing.T) {
 	cases := []string{
@@ -136,13 +140,13 @@ func TestSplitTopLevel(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := splitTopLevel(tc.s, tc.sep)
+			got := parser.SplitOnTopLevel(tc.s, tc.sep)
 			if len(got) != len(tc.want) {
-				t.Fatalf("splitTopLevel(%q, %q) = %#v, want %#v", tc.s, tc.sep, got, tc.want)
+				t.Fatalf("SplitOnTopLevel(%q, %q) = %#v, want %#v", tc.s, tc.sep, got, tc.want)
 			}
 			for i := range tc.want {
 				if got[i] != tc.want[i] {
-					t.Fatalf("splitTopLevel(%q, %q)[%d] = %q, want %q", tc.s, tc.sep, i, got[i], tc.want[i])
+					t.Fatalf("SplitOnTopLevel(%q, %q)[%d] = %q, want %q", tc.s, tc.sep, i, got[i], tc.want[i])
 				}
 			}
 		})

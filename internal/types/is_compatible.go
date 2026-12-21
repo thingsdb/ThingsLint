@@ -19,7 +19,7 @@ func IsCompatible(got, expected string) bool {
 
 	// Unwrap parenthesized unions: (A | B | C)
 	if isParenUnion(expected) {
-		for _, part := range splitTopLevel(expected[1:len(expected)-1], '|') {
+		for _, part := range parser.SplitOnTopLevel(expected[1:len(expected)-1], '|') {
 			if IsCompatible(got, part) {
 				return true
 			}
@@ -27,7 +27,7 @@ func IsCompatible(got, expected string) bool {
 		return false
 	}
 	if isParenUnion(got) {
-		for _, part := range splitTopLevel(got[1:len(got)-1], '|') {
+		for _, part := range parser.SplitOnTopLevel(got[1:len(got)-1], '|') {
 			if !IsCompatible(part, expected) {
 				return false
 			}
@@ -115,7 +115,7 @@ func parseInlineThingFields(s string) map[string]string {
 	if inner == "" {
 		return fields
 	}
-	for _, entry := range splitTopLevel(inner, ',') {
+	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
 		key, val, ok := strings.Cut(entry, ":")
 		if !ok {
 			continue
@@ -123,29 +123,4 @@ func parseInlineThingFields(s string) map[string]string {
 		fields[strings.TrimSpace(key)] = strings.TrimSpace(val)
 	}
 	return fields
-}
-
-func splitTopLevel(s string, sep byte) []string {
-	var parts []string
-	depth := 0
-	start := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '(', '{', '[', '<':
-			depth++
-		case ')', '}', ']', '>':
-			if depth > 0 {
-				depth--
-			}
-		case sep:
-			if depth == 0 {
-				parts = append(parts, strings.TrimSpace(s[start:i]))
-				start = i + 1
-			}
-		}
-	}
-	if start < len(s) {
-		parts = append(parts, strings.TrimSpace(s[start:]))
-	}
-	return parts
 }

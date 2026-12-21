@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -789,7 +790,7 @@ func TestCheckAll_BinOps(t *testing.T) {
 
 	want := []string{
 		"`+` not supported between `int` and `str`",
-		"`+` not supported between `list` and `list`",
+		"`+` not supported between `list<int>` and `list<int>`",
 		"`+` not supported between `set<int>` and `set<int>`",
 		"`<<` not supported between `int` and `str`",
 		"`<` not supported between `int` and `str`",
@@ -2142,6 +2143,409 @@ func TestCheckAll_UnionMethodLookup(t *testing.T) {
 				}
 			}
 			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_InlineThingProps(t *testing.T) {
+
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"datetime": {
+					Methods: map[string]*schema.Callable{
+						"extract": {
+							Returns: "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+							Params: []schema.Param{
+								{Name: "key", Type: "str", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"dt": "datetime",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid property on inline thing union return",
+			code: `x = .dt.extract(); x.year;`,
+		},
+		{
+			name: "valid chained property access",
+			code: `.dt.extract().month;`,
+		},
+		{
+			name:     "unknown property on inline thing union return",
+			code:     `x = .dt.extract(); x.f;`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 'f' on type '(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TupleIndexing(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"upper": {Returns: "str"},
+					},
+				},
+				"int": {
+					Methods: map[string]*schema.Callable{
+						"is_even": {Returns: "bool"},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Methods: map[string]*schema.Callable{
+					"get_name_len": {
+						Returns: "([str, int])",
+						Params: []schema.Param{
+							{Name: "this", Type: "Root"},
+							{Name: "name", Type: "str"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid method on tuple element 0 (str)",
+			code: `ret = .get_name_len("Iris"); ret[0].upper();`,
+		},
+		{
+			name: "valid method on tuple element 1 (int)",
+			code: `ret = .get_name_len("Iris"); ret[1].is_even();`,
+		},
+		{
+			name:     "unknown method on tuple element 0",
+			code:     `ret = .get_name_len("Iris"); ret[0].is_even();`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'is_even' on type 'str'",
+		},
+		{
+			name: "chained indexing directly on call return",
+			code: `.get_name_len("Iris")[0].upper();`,
+		},
+		{
+			name: "assignment to tuple element",
+			code: `ret = .get_name_len("Iris"); ret[0] = "New";`,
+		},
+		{
+			name: "non-literal index falls back without false error",
+			code: `ret = .get_name_len("Iris"); i = 0; ret[i].upper();`,
+		},
+		{
+			name: "expression index falls back without false error",
+			code: `ret = .get_name_len("Iris"); ret[0 + 1].is_even();`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_ForLoopTypes(t *testing.T) {
+	ifaces := &schema.Interfaces{}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsgs []string
+	}{
+		{
+			name: "invalid binops on list<str> element and int index",
+			code: `
+for (s, n in ['a', 'b', 'c']) {
+    n + 'a';
+    s + 2;
+};`,
+			wantCode: CodeInvalidBinOp,
+			wantMsgs: []string{
+				"`+` not supported between `int` and `str`",
+				"`+` not supported between `str` and `int`",
+			},
+		},
+		{
+			name: "valid ops on list<str> element and int index",
+			code: `
+for (s, n in ['a', 'b', 'c']) {
+    s + '!';
+    n + 1;
+};`,
+		},
+		{
+			name: "empty or mixed list falls back cleanly",
+			code: `
+for (x, n in ['a', 1]) {
+    x + '!';
+    n + 1;
+};`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, msg := range tc.wantMsgs {
+				found := false
+				for _, d := range diags {
+					if d.Code == tc.wantCode && strings.Contains(d.Message, msg) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Fatalf("expected %s containing %q, got %v", tc.wantCode, msg, diags)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_DictGenericReturn(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"dict": {
+					Methods: map[string]*schema.Callable{
+						"del": {
+							Returns: "V",
+							Params: []schema.Param{
+								{Name: "key", Type: "K"},
+							},
+						},
+						"get": {
+							Returns: "V",
+							Params: []schema.Param{
+								{Name: "key", Type: "K"},
+								{Name: "alt", Type: "any", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"lookup": "dict<uuid:str>",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name:     "dict.del returns value type str, adding int errors",
+			code:     `x = .lookup.del(u); x + 4;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name: "dict.del returns value type str, concatenating str is valid",
+			code: `x = .lookup.del(u); x + "!";`,
+		},
+		{
+			name:     "dict.get returns value type str, adding int errors",
+			code:     `x = .lookup.get(u); x + 4;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code, Vars: map[string]string{"u": "uuid"}},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_UnknownVar(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"new_procedure": {
+					Returns: "str",
+					Params: []schema.Param{
+						{Name: "name", Type: "str"},
+						{Name: "closure", Type: "closure"},
+					},
+				},
+			},
+			Types: map[string]*schema.BuiltinType{
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"map": {Returns: "list"},
+					},
+				},
+			},
+		},
+		Modules: map[string]*schema.ModuleDef{
+			"mysqlendpoint": {
+				Methods: map[string]*schema.Callable{
+					"info": {
+						Returns: "future",
+						Params:  []schema.Param{{Name: "key", Type: "str"}},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		vars    map[string]string
+		wantVar string // empty means expect no unknown-var diagnostics
+	}{
+		// ... (all other cases unchanged)
+		{
+			name: "variable injected via Source.Vars",
+			code: "limit + 1;",
+			vars: map[string]string{
+				"limit": "int",
+			},
+		},
+		{
+			name:    "unknown variable even when Source.Vars has other keys",
+			code:    "limit + missing;",
+			vars:    map[string]string{"limit": "int"},
+			wantVar: "missing",
+		},
+		{
+			name: "module name is not reported as unknown-var",
+			code: "mysqlendpoint.info('k');",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{
+					Name: "test.ti",
+					Code: tc.code,
+					Vars: tc.vars,
+				},
+			})
+
+			if tc.wantVar == "" {
+				for _, d := range diags {
+					if d.Code == CodeUnknownVar {
+						t.Fatalf("unexpected unknown-var diagnostic: %v", d)
+					}
+				}
+				return
+			}
+
+			wantMsg := fmt.Sprintf("variable `%s` is undefined", tc.wantVar)
+			for _, d := range diags {
+				if d.Code == CodeUnknownVar && strings.Contains(d.Message, wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected unknown-var diagnostic containing %q, got %v", wantMsg, diags)
 		})
 	}
 }

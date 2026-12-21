@@ -207,7 +207,7 @@ func TestParseMethodReceiver(t *testing.T) {
 	if p.Calls[0].Receiver != "str" || p.Calls[0].Name != "upper" {
 		t.Errorf("call[0]: got %s.%s, want str.upper", p.Calls[0].Receiver, p.Calls[0].Name)
 	}
-	if p.Calls[1].Receiver != "list" || p.Calls[1].Name != "push" {
+	if p.Calls[1].Receiver != "list<int>" || p.Calls[1].Name != "push" {
 		t.Errorf("call[1]: got %s.%s, want list.push", p.Calls[1].Receiver, p.Calls[1].Name)
 	}
 }
@@ -462,5 +462,29 @@ func TestParse_ThingLiteralsAndShorthand(t *testing.T) {
 				t.Fatalf("wantErr=%v, got errors=%v", tc.wantErr, p.Errors)
 			}
 		})
+	}
+}
+
+func TestIndexElemType(t *testing.T) {
+	tests := []struct {
+		recv string
+		idx  int
+		want string
+	}{
+		{"([str, int])", 0, "str"},
+		{"([str, int])", 1, "int"},
+		{"[str, int]", 0, "str"},
+		{"([str, int])", 2, "any"},  // out of bounds
+		{"([str, int])", -1, "any"}, // dynamic / non-literal index
+		{"list<User>", 0, "User"},
+		{"dict<str:int>", 0, "int"},
+		{"str", 0, ""},
+	}
+
+	for _, tc := range tests {
+		got := indexElemType(tc.recv, tc.idx)
+		if got != tc.want {
+			t.Errorf("indexElemType(%q, %d) = %q, want %q", tc.recv, tc.idx, got, tc.want)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
@@ -68,6 +69,12 @@ type BinOp struct {
 	Col   int
 }
 
+type UnknownVar struct {
+	Name string
+	Line int
+	Col  int
+}
+
 func (e Error) String() string {
 	return fmt.Sprintf("%d:%d: %s", e.Line, e.Col, e.Message)
 }
@@ -81,6 +88,7 @@ type Parser struct {
 	BinOps             []BinOp
 	TypeInsts          []TypeInst
 	ReturnChecks       []ReturnCheck
+	UnknownVars        []UnknownVar
 	scopes             []map[string]string
 	returnStack        []string
 	returnTypeFn       func(name string) string
@@ -89,6 +97,7 @@ type Parser struct {
 	rootType           string
 	inFuture           int
 	closureDefaults    []string
+	modules            map[string]bool
 }
 
 func Parse(src string) (*Parser, error) {
@@ -142,6 +151,7 @@ type Options struct {
 	PropTypeFn         func(recv, prop string) string
 	ExpectedReturn     string
 	InitialVars        map[string]string
+	Modules            map[string]bool
 	RootType           string
 	ClosureDefaults    []string
 }
@@ -156,6 +166,7 @@ func ParseWithOptions(src string, opts Options) (*Parser, error) {
 		propTypeFn:         opts.PropTypeFn,
 		rootType:           opts.RootType,
 		closureDefaults:    opts.ClosureDefaults,
+		modules:            opts.Modules,
 	}
 	for name, typ := range opts.InitialVars {
 		p.setVar(name, typ)
@@ -369,19 +380,32 @@ func (p *Parser) parseReturn() {
 }
 
 func (p *Parser) parseFor() {
-	p.advance() // 'for'
-	p.expect(lexer.LParen, "expected '(' after 'for'")
-	p.expect(lexer.Ident, "expected loop variable name")
-	for p.match(lexer.Comma) {
-		if p.peek().Kind == lexer.KwIn {
+	p.expect(lexer.KwFor, "expected 'for'")
+	p.expect(lexer.LParen, "expected '('")
+
+	var vars []string
+	for p.peek().Kind == lexer.Ident {
+		vars = append(vars, p.advance().Literal)
+		if !p.match(lexer.Comma) {
 			break
 		}
-		p.expect(lexer.Ident, "expected loop variable name")
 	}
-	p.expect(lexer.KwIn, "expected 'in' in for loop")
-	p.parseExpr(0)
-	p.expect(lexer.RParen, "expected ')' after for header")
-	p.parseStatement()
+
+	p.expect(lexer.KwIn, "expected 'in'")
+	iterType := p.parseExpr(0)
+	p.expect(lexer.RParen, "expected ')'")
+
+	p.pushScope()
+	if first, second, ok := IterTypes(iterType); ok {
+		if len(vars) >= 1 {
+			p.setVar(vars[0], first)
+		}
+		if len(vars) >= 2 {
+			p.setVar(vars[1], second)
+		}
+	}
+	p.parseBlock()
+	p.popScope()
 }
 
 func (p *Parser) parseClosure() string {
@@ -407,10 +431,14 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) string {
 					p.skipTypeHint(false)
 					if ok && p.pos > start {
 						pt = p.joinTokens(start, p.pos)
-						p.setVar(param.Literal, pt)
 					}
 				} else if ok && paramIdx < len(defaults) && defaults[paramIdx] != "" {
 					pt = defaults[paramIdx]
+				} else if ok && p.lookupVar(param.Literal) != "" {
+					// Don't shadow an existing type (e.g. InitialVars["this"]) with "any".
+					pt = p.lookupVar(param.Literal)
+				}
+				if ok {
 					p.setVar(param.Literal, pt)
 				}
 				paramTypes = append(paramTypes, pt)
@@ -719,7 +747,18 @@ func (p *Parser) parseIdent() string {
 		})
 		return ident.Literal
 	}
-	return p.lookupVar(ident.Literal)
+	if typ := p.lookupVar(ident.Literal); typ != "" {
+		return typ
+	}
+	if p.modules[ident.Literal] {
+		return "module:" + ident.Literal
+	}
+	p.UnknownVars = append(p.UnknownVars, UnknownVar{
+		Name: ident.Literal,
+		Line: ident.Line,
+		Col:  ident.Col,
+	})
+	return ""
 }
 
 func (p *Parser) parsePrimary() string {
@@ -761,8 +800,7 @@ func (p *Parser) parsePrimary() string {
 		}
 		return p.parseBlock()
 	case lexer.LBracket:
-		p.parseArray()
-		return "list"
+		return p.parseArray()
 	case lexer.LParen:
 		p.advance()
 		typ := p.parseStatement()
@@ -789,12 +827,12 @@ func (p *Parser) parsePostfix(recv string) string {
 	for {
 		switch p.peek().Kind {
 		case lexer.LBracket:
-			isSlice := p.parseIndex()
+			isSlice, idx := p.parseIndex()
 			if isSlice {
 				// Slicing keeps the collection type (e.g. list<User>[0:2] -> list<User>)
 				continue
 			}
-			recv = indexElemType(recv)
+			recv = indexElemType(recv, idx)
 		case lexer.Dot, lexer.DotDot:
 			recv = p.parseChain(recv, false)
 		default:
@@ -803,7 +841,24 @@ func (p *Parser) parsePostfix(recv string) string {
 	}
 }
 
-func indexElemType(recv string) string {
+func indexElemType(recv string, idx int) string {
+	recv = strings.TrimSpace(recv)
+	// Unwrap outer parentheses, e.g. "([str, int])" -> "[str, int]"
+	for strings.HasPrefix(recv, "(") && strings.HasSuffix(recv, ")") {
+		recv = strings.TrimSpace(recv[1 : len(recv)-1])
+	}
+	// Tuple types, e.g. "[str, int]"
+	if strings.HasPrefix(recv, "[") && strings.HasSuffix(recv, "]") {
+		if idx < 0 {
+			return "any"
+		}
+		inner := strings.TrimSpace(recv[1 : len(recv)-1])
+		parts := SplitOnTopLevel(inner, ',')
+		if idx < len(parts) {
+			return strings.TrimSpace(parts[idx])
+		}
+		return "any"
+	}
 	base, args := SplitGeneric(recv)
 	switch base {
 	case "list":
@@ -866,25 +921,38 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 	return args, hasBang
 }
 
-func (p *Parser) parseIndex() bool {
-	isSlice := false
+func (p *Parser) parseIndex() (isSlice bool, idx int) {
+	isSlice = false
+	idx = -1
+
 	p.expect(lexer.LBracket, "expected '['")
-	// Slice: up to 3 parts separated by ':'
-	for i := 0; i < 3; i++ {
-		if p.peek().Kind != lexer.Colon && p.peek().Kind != lexer.RBracket {
-			p.parseExpr(0)
+
+	// Fast path: single integer literal index like [0]
+	if p.peek().Kind == lexer.Int && p.peekAt(1).Kind == lexer.RBracket {
+		tok := p.advance() // consume int
+		p.advance()        // consume ']'
+		if n, err := strconv.Atoi(tok.Literal); err == nil {
+			idx = n
 		}
-		if !p.match(lexer.Colon) {
-			break
+	} else {
+		// Slice: up to 3 parts separated by ':'
+		for i := 0; i < 3; i++ {
+			if p.peek().Kind != lexer.Colon && p.peek().Kind != lexer.RBracket {
+				p.parseExpr(0)
+			}
+			if !p.match(lexer.Colon) {
+				break
+			}
+			isSlice = true
 		}
-		isSlice = true
+		p.expect(lexer.RBracket, "expected ']'")
 	}
-	p.expect(lexer.RBracket, "expected ']'")
+
 	if isAssign(p.peek().Kind) {
 		p.advance()
 		p.parseStatement()
 	}
-	return isSlice
+	return isSlice, idx
 }
 
 func (p *Parser) parseChain(recv string, isChained bool) string {
@@ -958,20 +1026,38 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 	return recv
 }
 
-func (p *Parser) parseArray() {
+func (p *Parser) parseArray() string {
 	p.expect(lexer.LBracket, "expected '['")
-	if p.peek().Kind != lexer.RBracket {
-		for {
-			p.parseStatement()
-			if !p.match(lexer.Comma) {
-				break
+	if p.match(lexer.RBracket) {
+		return "list"
+	}
+
+	elemType := ""
+	mixed := false
+	for {
+		t := p.parseExpr(0)
+		if !mixed {
+			if t == "" || t == "any" {
+				mixed = true
+			} else if elemType == "" {
+				elemType = t
+			} else if elemType != t {
+				mixed = true
 			}
-			if p.peek().Kind == lexer.RBracket {
-				break
-			}
+		}
+		if !p.match(lexer.Comma) {
+			break
+		}
+		if p.peek().Kind == lexer.RBracket {
+			break
 		}
 	}
 	p.expect(lexer.RBracket, "expected ']'")
+
+	if !mixed && elemType != "" {
+		return "list<" + elemType + ">"
+	}
+	return "list"
 }
 
 func (p *Parser) parseThingLiteral() {
@@ -1064,31 +1150,14 @@ func closureParamDefaults(recv, method string) []string {
 		return nil
 	}
 
-	base, args := SplitGeneric(recv)
-	switch base {
-	case "list":
-		elem := "any"
-		if len(args) == 1 {
-			elem = args[0]
-		}
-		return []string{elem, "int"}
-	case "set":
-		elem := "any"
-		if len(args) == 1 {
-			elem = args[0]
-		}
-		return []string{elem}
-	case "thing":
-		return []string{"str", "any"}
-	case "dict":
-		keyType, valType := "any", "any"
-		if len(args) == 2 {
-			keyType, valType = args[0], args[1]
-		}
-		return []string{keyType, valType}
-	default:
+	first, second, ok := IterTypes(recv)
+	if !ok {
 		return nil
 	}
+	if second != "" {
+		return []string{first, second}
+	}
+	return []string{first}
 }
 
 func SplitGeneric(typ string) (base string, args []string) {
@@ -1112,4 +1181,29 @@ func SplitGeneric(typ string) (base string, args []string) {
 		args = append(args, strings.TrimSpace(part))
 	}
 	return base, args
+}
+
+func SplitOnTopLevel(s string, sep byte) []string {
+	var parts []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '{', '[', '<':
+			depth++
+		case ')', '}', ']', '>':
+			if depth > 0 {
+				depth--
+			}
+		case sep:
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	if start < len(s) {
+		parts = append(parts, strings.TrimSpace(s[start:]))
+	}
+	return parts
 }

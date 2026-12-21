@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"sort"
 	"strings"
@@ -39,6 +40,7 @@ func main() {
 	timeout := flag.Duration("timeout", 10*time.Second, "ThingsDB query timeout")
 	live := flag.Bool("live", false, "also lint procedures, type methods, and enum methods from ThingsDB")
 	save := flag.String("save", "", "write loaded/fetched interfaces to a .mp file")
+	varsPath := flag.String("vars", "", "path to JSON file with initial variable types")
 	flag.Var(&files, "f", "path to interface .mp snapshot file (repeatable)")
 
 	flag.Parse()
@@ -47,6 +49,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "tilint: provide at least one -f <file.mp> or -host <addr>")
 		flag.Usage()
 		os.Exit(2)
+	}
+
+	var initialVars map[string]string
+	if *varsPath != "" {
+		var err error
+		initialVars, err = loadVarsFile(*varsPath)
+		if err != nil {
+			log.Fatalf("reading vars file: %v", err)
+		}
+
 	}
 
 	ifaces := &schema.Interfaces{}
@@ -107,6 +119,7 @@ func main() {
 			Name:   path,
 			Code:   string(data),
 			IsFile: true,
+			Vars:   initialVars,
 		})
 	}
 
