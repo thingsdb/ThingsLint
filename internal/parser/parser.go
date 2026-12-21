@@ -900,9 +900,8 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 				}
 			}
 			var typ string
-			if len(args) == 0 && len(inferredParams) > 0 && p.peek().Kind == lexer.Pipe {
-				p.parseClosureWithDefaults(inferredParams)
-				typ = "closure"
+			if len(args) == 0 && len(inferredParams) > 0 && (p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or) {
+				typ = p.parseClosureWithDefaults(inferredParams)
 			} else {
 				typ = p.parseStatement()
 			}
@@ -982,7 +981,13 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 					InFuture:  p.inFuture > 0,
 					IsChained: isChained,
 				})
-				if p.methodReturnTypeFn != nil && recv != "" {
+				if base, gargs := SplitGeneric(recv); base == "dict" && len(gargs) == 2 && ident.Literal == "vmap" && len(args) >= 1 {
+					valType := "any"
+					if ret := closureReturnType(args[0].Type); ret != "" && ret != "any" {
+						valType = ret
+					}
+					recv = fmt.Sprintf("dict<%s:%s>", gargs[0], valType)
+				} else if p.methodReturnTypeFn != nil && recv != "" {
 					recv = p.methodReturnTypeFn(recv, ident.Literal)
 				} else {
 					recv = ""
@@ -1145,7 +1150,7 @@ func (p *Parser) parseTemplate() {
 
 func closureParamDefaults(recv, method string) []string {
 	switch method {
-	case "find", "filter", "map", "each", "every", "some", "find_index":
+	case "find", "filter", "map", "each", "every", "some", "find_index", "vmap":
 	default:
 		return nil
 	}
@@ -1153,6 +1158,12 @@ func closureParamDefaults(recv, method string) []string {
 	first, second, ok := IterTypes(recv)
 	if !ok {
 		return nil
+	}
+	if method == "vmap" {
+		if second != "" {
+			return []string{second} // vmap passes V as the first arg
+		}
+		return []string{first}
 	}
 	if second != "" {
 		return []string{first, second}
@@ -1206,4 +1217,15 @@ func SplitOnTopLevel(s string, sep byte) []string {
 		parts = append(parts, strings.TrimSpace(s[start:]))
 	}
 	return parts
+}
+
+func closureReturnType(sig string) string {
+	idx := strings.Index(sig, "->")
+	if idx == -1 {
+		return ""
+	}
+	ret := strings.TrimSpace(sig[idx+2:])
+	ret = strings.TrimPrefix(ret, "(")
+	ret = strings.TrimSuffix(ret, ")")
+	return strings.TrimSpace(ret)
 }

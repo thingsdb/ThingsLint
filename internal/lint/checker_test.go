@@ -2549,3 +2549,101 @@ func TestCheckAll_UnknownVar(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_DictVmap(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"dict": {
+					Methods: map[string]*schema.Callable{
+						"vmap": {
+							Returns: "dict",
+							Params: []schema.Param{
+								{Name: "callback", Type: "closure"},
+							},
+						},
+						"get": {
+							Returns: "V",
+							Params: []schema.Param{
+								{Name: "key", Type: "K"},
+								{Name: "alt", Type: "any", Optional: true},
+							},
+						},
+					},
+				},
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"upper": {Returns: "str"},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"d": "dict<uuid:str>",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		vars     map[string]string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "vmap closure receives V (str) and returns dict<K:str> from hint",
+			code: `r = .d.vmap(|v| -> (str) v.upper()); r.get(u) + "!";`,
+			vars: map[string]string{"u": "uuid"},
+		},
+		{
+			name:     "vmap with str return hint yields dict<uuid:str>, adding int to value errors",
+			code:     `r = .d.vmap(|v| -> (str) v.upper()); r.get(u) + 4;`,
+			vars:     map[string]string{"u": "uuid"},
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name: "vmap without return hint yields dict<uuid:any>",
+			code: `r = .d.vmap(|v| 123); r.get(u) + 4;`,
+			vars: map[string]string{"u": "uuid"},
+		},
+		{
+			name:     "vmap passes V (str) to callback, invalid op on v errors",
+			code:     `.d.vmap(|v| v + 4);`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{
+					Name: "test.ti",
+					Code: tc.code,
+					Vars: tc.vars,
+				},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
