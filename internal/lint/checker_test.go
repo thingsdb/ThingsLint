@@ -1173,3 +1173,191 @@ func TestCheckAll_ROFieldsAndIDField(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_UnknownTypeInst(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Types: map[string]*schema.TypeDef{
+			"Empty": {}, // nil Fields map — still a valid type
+			"User": {
+				Fields: map[string]string{"name": "str"},
+			},
+		},
+		WPOTypes: map[string]*schema.TypeDef{
+			"UserView": {Fields: map[string]string{"name": "str"}},
+		},
+		Enums: map[string]*schema.EnumDef{
+			"Color": {Members: map[string]any{"Red": 1}},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "unknown type reports error",
+			code:    `RRR{};`,
+			wantSub: "unknown type or enum 'RRR'",
+		},
+		{
+			name:    "known type with nil fields is allowed",
+			code:    `Empty{};`,
+			wantSub: "",
+		},
+		{
+			name:    "known type is allowed",
+			code:    `User{name: "Alice"};`,
+			wantSub: "",
+		},
+		{
+			name:    "wrap-only type is rejected",
+			code:    `UserView{};`,
+			wantSub: "cannot instantiate wrap-only type 'UserView'",
+		},
+		{
+			name:    "valid enum member is allowed",
+			code:    `Color{Red};`,
+			wantSub: "",
+		},
+		{
+			name:    "empty enum is rejected",
+			code:    `Color{};`,
+			wantSub: "enum 'Color' requires a member name",
+		},
+		{
+			name:    "unknown enum member is rejected",
+			code:    `Color{Blue};`,
+			wantSub: "unknown member 'Blue' on enum 'Color'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_TypedBuiltinsShadowCustomMethods(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"thing": {
+					Methods: map[string]*schema.Callable{
+						"len": {
+							Returns: "int",
+							Params:  nil,
+						},
+						"clear": {
+							WSE:    true,
+							Params: nil,
+						},
+					},
+				},
+				"typed": {
+					Methods: map[string]*schema.Callable{
+						"len": {
+							Returns: "int",
+							Params:  nil,
+						},
+						"assign": {
+							WSE:     true,
+							Returns: "nil",
+							Params: []schema.Param{
+								{Name: "other", Type: "thing"},
+							},
+						},
+					},
+				},
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+				Methods: map[string]*schema.Callable{
+					// Shadowed by built-in typed.len() (expects 0 args, not 1)
+					"len": {
+						Returns: "str",
+						Params: []schema.Param{
+							{Name: "this", Type: "User"},
+							{Name: "extra", Type: "int"},
+						},
+					},
+					// Not shadowed — custom method should still work
+					"greet": {
+						Returns: "str",
+						Params: []schema.Param{
+							{Name: "this", Type: "User"},
+							{Name: "prefix", Type: "str"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "built-in typed.len() wins with 0 args",
+			code:    `u = User{name: "Alice"}; u.len();`,
+			wantSub: "",
+		},
+		{
+			name:    "custom len signature is shadowed by typed.len()",
+			code:    `u = User{name: "Alice"}; u.len(1);`,
+			wantSub: "'len' expects 0 argument(s), got 1",
+		},
+		{
+			name:    "typed.assign() takes 1 arg and does not strip it as this",
+			code:    `u = User{name: "Alice"}; u.assign({name: "Bob"});`,
+			wantSub: "",
+		},
+		{
+			name:    "thing-only method clear() is rejected on custom type",
+			code:    `u = User{name: "Alice"}; u.clear();`,
+			wantSub: "unknown method 'clear' on type 'User'",
+		},
+		{
+			name:    "non-shadowed custom method still works",
+			code:    `u = User{name: "Alice"}; u.greet("Hi");`,
+			wantSub: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}

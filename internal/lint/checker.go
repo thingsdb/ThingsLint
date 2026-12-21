@@ -10,6 +10,7 @@ import (
 )
 
 type Diagnostic struct {
+	Code    string
 	Source  string
 	Line    int
 	Col     int
@@ -142,24 +143,26 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 		// Regular type: validate field names against typ.Fields.
 		if ifaces.Types != nil {
-			if typ, ok := ifaces.Types[inst.Name]; ok && typ.Fields != nil {
-				for _, k := range inst.Keys {
-					if typ.IDField != "" && k.Name == typ.IDField {
-						diags = append(diags, Diagnostic{
-							Source:  src.Name,
-							Line:    k.Line,
-							Col:     k.Col,
-							Message: fmt.Sprintf("cannot set id field '%s' on type '%s' directly", k.Name, inst.Name),
-						})
-						continue
-					}
-					if _, exists := typ.Fields[k.Name]; !exists {
-						diags = append(diags, Diagnostic{
-							Source:  src.Name,
-							Line:    k.Line,
-							Col:     k.Col,
-							Message: fmt.Sprintf("unknown field '%s' on type '%s'", k.Name, inst.Name),
-						})
+			if typ, ok := ifaces.Types[inst.Name]; ok {
+				if typ.Fields != nil {
+					for _, k := range inst.Keys {
+						if typ.IDField != "" && k.Name == typ.IDField {
+							diags = append(diags, Diagnostic{
+								Source:  src.Name,
+								Line:    k.Line,
+								Col:     k.Col,
+								Message: fmt.Sprintf("cannot set id field '%s' on type '%s' directly", k.Name, inst.Name),
+							})
+							continue
+						}
+						if _, exists := typ.Fields[k.Name]; !exists {
+							diags = append(diags, Diagnostic{
+								Source:  src.Name,
+								Line:    k.Line,
+								Col:     k.Col,
+								Message: fmt.Sprintf("unknown field '%s' on type '%s'", k.Name, inst.Name),
+							})
+						}
 					}
 				}
 				continue
@@ -168,23 +171,41 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 		// Enum: validate member names against en.Members.
 		if ifaces.Enums != nil {
-			if en, ok := ifaces.Enums[inst.Name]; ok && en.Members != nil {
-				for _, k := range inst.Keys {
-					if _, exists := en.Members[k.Name]; !exists {
-						diags = append(diags, Diagnostic{
-							Source:  src.Name,
-							Line:    k.Line,
-							Col:     k.Col,
-							Message: fmt.Sprintf("unknown member '%s' on enum '%s'", k.Name, inst.Name),
-						})
+			if en, ok := ifaces.Enums[inst.Name]; ok {
+				if len(inst.Keys) == 0 {
+					diags = append(diags, Diagnostic{
+						Source:  src.Name,
+						Line:    inst.Line,
+						Col:     inst.Col,
+						Message: fmt.Sprintf("enum '%s' requires a member name (use %s{MEMBER} or %s() for default)", inst.Name, inst.Name, inst.Name),
+					})
+					continue
+				}
+				if en.Members != nil {
+					for _, k := range inst.Keys {
+						if _, exists := en.Members[k.Name]; !exists {
+							diags = append(diags, Diagnostic{
+								Source:  src.Name,
+								Line:    k.Line,
+								Col:     k.Col,
+								Message: fmt.Sprintf("unknown member '%s' on enum '%s'", k.Name, inst.Name),
+							})
+						}
 					}
 				}
 				continue
 			}
 		}
+
+		// Neither a known type, wrap-only type, nor enum.
+		diags = append(diags, Diagnostic{
+			Source:  src.Name,
+			Line:    inst.Line,
+			Col:     inst.Col,
+			Message: fmt.Sprintf("unknown type or enum '%s'", inst.Name),
+		})
 	}
 	for _, call := range p.Calls {
-		var fn *schema.Callable
 		if call.IsMethod {
 			if call.Name == "wrap" && len(call.Args) > 0 && call.Args[0].Literal != "" {
 				target := call.Args[0].Literal
@@ -200,39 +221,24 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			if call.Receiver == "" || call.Receiver == "any" {
 				continue // unknown receiver type; skip method lookup to avoid false positives
 			}
-			fn = lookupMethod(ifaces, call.Receiver, call.Name)
-			if fn == nil {
-				diags = append(diags, Diagnostic{
-					Source:  src.Name,
-					Line:    call.Line,
-					Col:     call.Col,
-					Message: fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, call.Receiver),
-				})
-				continue
+		}
+		fn, isBuiltin := lookupCallable(ifaces, call)
+		if fn == nil {
+			msg := fmt.Sprintf("unknown function '%s'", call.Name)
+			if call.IsMethod {
+				msg = fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, call.Receiver)
 			}
-		} else {
-			if ifaces.Builtins != nil {
-				if f, ok := ifaces.Builtins.Functions[call.Name]; ok {
-					fn = f
-				}
-			}
-			if fn == nil && ifaces.Procedures != nil {
-				if proc, ok := ifaces.Procedures[call.Name]; ok {
-					fn = proc
-				}
-			}
-			if fn == nil {
-				diags = append(diags, Diagnostic{
-					Source:  src.Name,
-					Line:    call.Line,
-					Col:     call.Col,
-					Message: fmt.Sprintf("unknown function '%s'", call.Name),
-				})
-				continue
-			}
+			diags = append(diags, Diagnostic{
+				Source:  src.Name,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: msg,
+			})
+			continue
 		}
 		params := fn.Params
-		if call.IsMethod && isCustomTypeOrEnum(ifaces, call.Receiver) && len(params) > 0 {
+
+		if call.IsMethod && !isBuiltin && isCustomTypeOrEnum(ifaces, call.Receiver) && len(params) > 0 {
 			params = params[1:]
 		}
 		minArgs, maxArgs := paramArity(params)
@@ -337,35 +343,12 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 }
 
 func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable {
-	if recv == "" {
-		return nil
-	}
-	// Strip generic parameters if present (e.g. "list<int>" -> "list")
-	base := recv
-	if idx := strings.IndexByte(recv, '<'); idx >= 0 {
-		base = recv[:idx]
-	}
-
-	if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
-		if bt, ok := ifaces.Builtins.Types[base]; ok && bt.Methods != nil {
-			if m, ok := bt.Methods[name]; ok {
-				return m
-			}
-		}
-	}
-	if typ := lookupTypeDef(ifaces, base); typ != nil && typ.Methods != nil {
-		if m, ok := typ.Methods[name]; ok {
-			return m
-		}
-	}
-	if ifaces.Enums != nil {
-		if en, ok := ifaces.Enums[base]; ok && en.Methods != nil {
-			if m, ok := en.Methods[name]; ok {
-				return m
-			}
-		}
-	}
-	return nil
+	m, _ := lookupCallable(ifaces, parser.Call{
+		IsMethod: true,
+		Receiver: recv,
+		Name:     name,
+	})
+	return m
 }
 
 func rootReceiverName(root *schema.Root) string {
@@ -661,9 +644,19 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 				}
 			}
 		}
-		if typ := lookupTypeDef(ifaces, base); typ != nil && typ.Methods != nil {
-			if m, ok := typ.Methods[call.Name]; ok {
-				return m, false
+		if typ, ok := ifaces.Types[base]; ok {
+			// Built-in "typed" methods win over custom methods on the type.
+			if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+				if bt, ok := ifaces.Builtins.Types["typed"]; ok && bt.Methods != nil {
+					if m, ok := bt.Methods[call.Name]; ok {
+						return m, true
+					}
+				}
+			}
+			if typ.Methods != nil {
+				if m, ok := typ.Methods[call.Name]; ok {
+					return m, false
+				}
 			}
 		}
 		if ifaces.Enums != nil {
