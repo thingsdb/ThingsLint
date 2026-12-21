@@ -20,6 +20,7 @@ type CallArg struct {
 
 type Call struct {
 	Name        string
+	VarType     string
 	Line        int
 	Col         int
 	IsMethod    bool
@@ -309,7 +310,7 @@ func (p *Parser) parseStatement() string {
 		return ""
 	case lexer.Pipe:
 		p.parseClosure()
-		return ""
+		return "closure"
 	default:
 		return p.parseExpr(0)
 	}
@@ -672,6 +673,7 @@ func (p *Parser) parseIdent() string {
 		}
 		p.Calls = append(p.Calls, Call{
 			Name:     ident.Literal,
+			VarType:  p.lookupVar(ident.Literal),
 			Line:     ident.Line,
 			Col:      ident.Col,
 			IsMethod: false,
@@ -759,7 +761,7 @@ func (p *Parser) parsePrimary() string {
 		return p.parseChain(recv, true)
 	case lexer.Pipe, lexer.Or:
 		p.parseClosure()
-		return ""
+		return "closure"
 	default:
 		p.errorf(t.Line, t.Col, "unexpected token %q", t.Literal)
 		if t.Kind != lexer.EOF && t.Kind != lexer.Semi && t.Kind != lexer.RBrace {
@@ -881,6 +883,7 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 			if ok {
 				p.Calls = append(p.Calls, Call{
 					Name:      ident.Literal,
+					VarType:   p.lookupVar(ident.Literal),
 					Line:      ident.Line,
 					Col:       ident.Col,
 					IsMethod:  true,

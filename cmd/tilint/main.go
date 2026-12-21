@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,6 +19,14 @@ func (s *stringSlice) Set(v string) error {
 	*s = append(*s, v)
 	return nil
 }
+
+const (
+	colorReset  = "\033[0m"
+	colorDim    = "\033[2m"
+	colorRed    = "\033[31m"
+	colorYellow = "\033[33m"
+	colorCyan   = "\033[36m"
+)
 
 func main() {
 	var files stringSlice
@@ -122,10 +131,78 @@ func main() {
 	}
 
 	diags := lint.CheckAll(ifaces, sources)
+	useColor := shouldUseColor()
 	for _, d := range diags {
-		fmt.Printf("%s:%d:%d: %s\n", d.Source, d.Line, d.Col, d.Message)
+		fmt.Println(formatDiagnostic(d, useColor))
 	}
 	if len(diags) > 0 {
+		printSummary(diags, useColor)
 		os.Exit(1)
+	}
+}
+
+func formatDiagnostic(d lint.Diagnostic, useColor bool) string {
+	loc := fmt.Sprintf("%s:%d:%d", d.Source, d.Line, d.Col)
+	if !useColor {
+		if d.Code != "" {
+			return fmt.Sprintf("%s: %s [%s]", loc, d.Message, d.Code)
+		}
+		return fmt.Sprintf("%s: %s", loc, d.Message)
+	}
+
+	if d.Code != "" {
+		return fmt.Sprintf("%s%s:%s %s %s[%s]%s",
+			colorCyan, loc, colorReset,
+			d.Message,
+			colorDim, d.Code, colorReset,
+		)
+	}
+	return fmt.Sprintf("%s%s:%s %s", colorCyan, loc, colorReset, d.Message)
+}
+
+func shouldUseColor() bool {
+	if os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	fi, err := os.Stdout.Stat()
+	if err != nil {
+		return false
+	}
+	return (fi.Mode() & os.ModeCharDevice) != 0
+}
+
+func printSummary(diags []lint.Diagnostic, useColor bool) {
+	counts := make(map[string]int)
+	for _, d := range diags {
+		code := d.Code
+		if code == "" {
+			code = "other"
+		}
+		counts[code]++
+	}
+
+	codes := make([]string, 0, len(counts))
+	for code := range counts {
+		codes = append(codes, code)
+	}
+	sort.Slice(codes, func(i, j int) bool {
+		if counts[codes[i]] != counts[codes[j]] {
+			return counts[codes[i]] > counts[codes[j]]
+		}
+		return codes[i] < codes[j]
+	})
+
+	fmt.Println()
+	if useColor {
+		fmt.Printf("%sfound %d issue(s):%s\n", colorRed, len(diags), colorReset)
+	} else {
+		fmt.Printf("found %d issue(s):\n", len(diags))
+	}
+	for _, code := range codes {
+		if useColor {
+			fmt.Printf("  %s%-22s%s %d\n", colorDim, code, colorReset, counts[code])
+		} else {
+			fmt.Printf("  %-22s %d\n", code, counts[code])
+		}
 	}
 }

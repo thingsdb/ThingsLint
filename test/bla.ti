@@ -1,1 +1,4 @@
-Role{}.len() + 4;
+// create a greet closure
+greet = |name: str| -> (str) `Hello {name}`;
+
+greet(1);

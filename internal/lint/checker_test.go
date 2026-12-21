@@ -1361,3 +1361,330 @@ func TestCheckAll_TypedBuiltinsShadowCustomMethods(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_TypeAndEnumCalls(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{"name": "str"},
+			},
+		},
+		WPOTypes: map[string]*schema.TypeDef{
+			"UserView": {
+				Fields: map[string]string{"name": "str"},
+			},
+		},
+		Enums: map[string]*schema.EnumDef{
+			"Role": {
+				Members: map[string]any{"Admin": 1},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "type default constructor",
+			code:    `u = User(); u.name;`,
+			wantSub: "",
+		},
+		{
+			name:    "type cast from int",
+			code:    `u = User(42); u.name;`,
+			wantSub: "",
+		},
+		{
+			name:    "type cast from thing",
+			code:    `u = User({name: "Alice"}); u.name;`,
+			wantSub: "",
+		},
+		{
+			name:    "type return inference catches unknown property",
+			code:    `u = User(); u.missing;`,
+			wantSub: "unknown property 'missing' on type 'User'",
+		},
+		{
+			name:    "type cast rejects invalid arg type",
+			code:    `User("bad");`,
+			wantSub: "'User' argument 1 (value): expected (thing | int), got str",
+		},
+		{
+			name:    "enum default constructor",
+			code:    `Role();`,
+			wantSub: "",
+		},
+		{
+			name:    "enum cast from str",
+			code:    `Role("admin");`,
+			wantSub: "",
+		},
+		{
+			name:    "enum rejects too many args",
+			code:    `Role(1, 2);`,
+			wantSub: "'Role' expects 0 to 1 argument(s), got 2",
+		},
+		{
+			name:    "wrap-only type cannot be called",
+			code:    `UserView();`,
+			wantSub: "unknown function 'UserView'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_SelfReturnType(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"typed": {
+					Methods: map[string]*schema.Callable{
+						"assign": {
+							WSE:     true,
+							Returns: "self",
+							Params: []schema.Param{
+								{Name: "source", Type: "(thing | typed)"},
+							},
+						},
+					},
+				},
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+				Methods: map[string]*schema.Callable{
+					"touch": {
+						Returns: "self",
+						Params: []schema.Param{
+							{Name: "this", Type: "User"},
+						},
+					},
+					"maybe_self": {
+						Returns: "(self | nil)",
+						Params: []schema.Param{
+							{Name: "this", Type: "User"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		src     schema.Source
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "assign returns self for chained valid property",
+			src:     schema.Source{Name: "test.ti", Code: `u = User{name: "Alice"}; u.assign({name: "Bob"}).name;`},
+			wantSub: "",
+		},
+		{
+			name:    "assign returns self and catches unknown chained property",
+			src:     schema.Source{Name: "test.ti", Code: `u = User{name: "Alice"}; u.assign({name: "Bob"}).missing;`},
+			wantSub: "unknown property 'missing' on type 'User'",
+		},
+		{
+			name:    "method body returning this matches self return type",
+			src:     schema.Source{Name: "type:User.touch", Code: `return this;`},
+			wantSub: "",
+		},
+		{
+			name:    "method body returning wrong type fails self return check",
+			src:     schema.Source{Name: "type:User.touch", Code: `return "oops";`},
+			wantSub: "closure return type mismatch: expected User, got str",
+		},
+		{
+			name:    "method body returning nil matches (self | nil)",
+			src:     schema.Source{Name: "type:User.maybe_self", Code: `return nil;`},
+			wantSub: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_EnumBuiltinsShadowCustomMethods(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"enum": {
+					Methods: map[string]*schema.Callable{
+						"value": {
+							Returns: "any",
+							Params:  nil,
+						},
+						"name": {
+							Returns: "str",
+							Params:  nil,
+						},
+					},
+				},
+			},
+		},
+		Enums: map[string]*schema.EnumDef{
+			"Role": {
+				Members: map[string]any{
+					"Admin": 1,
+					"Guest": 2,
+				},
+				Methods: map[string]*schema.Callable{
+					// Shadowed by built-in enum.value() (expects 0 args, not 1)
+					"value": {
+						Returns: "str",
+						Params: []schema.Param{
+							{Name: "this", Type: "Role"},
+							{Name: "extra", Type: "int"},
+						},
+					},
+					// Not shadowed — custom method should still work
+					"label": {
+						Returns: "str",
+						Params: []schema.Param{
+							{Name: "this", Type: "Role"},
+							{Name: "prefix", Type: "str"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		code    string
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "built-in enum.value() resolves on Role()",
+			code:    `Role().value();`,
+			wantSub: "",
+		},
+		{
+			name:    "built-in enum.name() resolves on Role{Admin}",
+			code:    `Role{Admin}.name();`,
+			wantSub: "",
+		},
+		{
+			name:    "custom value signature is shadowed by enum.value()",
+			code:    `Role().value(1);`,
+			wantSub: "'value' expects 0 argument(s), got 1",
+		},
+		{
+			name:    "non-shadowed custom enum method still works",
+			code:    `Role().label("Role: ");`,
+			wantSub: "",
+		},
+		{
+			name:    "unknown method on enum is rejected",
+			code:    `Role().nope();`,
+			wantSub: "unknown method 'nope' on type 'Role'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}
+
+func TestCheckAll_ClosureVariables(t *testing.T) {
+	ifaces := &schema.Interfaces{}
+
+	tests := []struct {
+		name    string
+		src     schema.Source
+		wantSub string // empty means expect no diagnostics
+	}{
+		{
+			name:    "local typed closure variable is callable",
+			src:     schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(\"Iris\");"},
+			wantSub: "",
+		},
+		{
+			name:    "local zero-arg closure variable is callable",
+			src:     schema.Source{Name: "test.ti", Code: "ping = || 1; ping();"},
+			wantSub: "",
+		},
+		{
+			name:    "closure-typed parameter accepts any args",
+			src:     schema.Source{Name: "test.ti", Code: "|cb: closure| { cb(); cb(1, \"two\", true); };"},
+			wantSub: "",
+		},
+		{
+			name:    "unknown function is still rejected",
+			src:     schema.Source{Name: "test.ti", Code: `nope("Iris");`},
+			wantSub: "unknown function 'nope'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if tc.wantSub == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if strings.Contains(d.Message, tc.wantSub) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic containing %q, got %v", tc.wantSub, diags)
+		})
+	}
+}

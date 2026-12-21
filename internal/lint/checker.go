@@ -9,6 +9,27 @@ import (
 	"github.com/thingsdb/ThingsLint/internal/types"
 )
 
+const (
+	CodeSyntaxError        = "syntax-error"
+	CodeUnknownProperty    = "unknown-property"
+	CodeReadOnlyAssign     = "readonly-assign"
+	CodeInvalidBinOp       = "invalid-binop"
+	CodeReturnTypeMismatch = "return-type-mismatch"
+	CodeWPOInstantiate     = "wpo-instantiate"
+	CodeIDFieldAssign      = "id-field-assign"
+	CodeUnknownField       = "unknown-field"
+	CodeEmptyEnum          = "empty-enum"
+	CodeUnknownEnumMember  = "unknown-enum-member"
+	CodeUnknownType        = "unknown-type"
+	CodeUnknownWrapTarget  = "unknown-wrap-target"
+	CodeUnknownFunction    = "unknown-function"
+	CodeUnknownMethod      = "unknown-method"
+	CodeWrongArity         = "wrong-arity"
+	CodeTypeMismatch       = "type-mismatch"
+	CodeWSEInNonWSE        = "wse-in-non-wse"
+	CodeWSEMissingBang     = "wse-missing-bang"
+)
+
 type Diagnostic struct {
 	Code    string
 	Source  string
@@ -39,12 +60,22 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				return proc.Returns
 			}
 		}
+		if ifaces.Types != nil {
+			if _, ok := ifaces.Types[name]; ok {
+				return name
+			}
+		}
+		if ifaces.Enums != nil {
+			if _, ok := ifaces.Enums[name]; ok {
+				return name
+			}
+		}
 		return ""
 	}
 
 	lookupMethodReturn := func(recv, name string) string {
 		if m := lookupMethod(ifaces, recv, name); m != nil {
-			return m.Returns
+			return types.SubstituteSelf(m.Returns, recv)
 		}
 		return ""
 	}
@@ -67,6 +98,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if prop.Receiver == "$root" {
 			if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
 				diags = append(diags, Diagnostic{
+					Code:    CodeUnknownProperty,
 					Source:  src.Name,
 					Line:    prop.Line,
 					Col:     prop.Col,
@@ -84,6 +116,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 		if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
 			diags = append(diags, Diagnostic{
+				Code:    CodeUnknownProperty,
 				Source:  src.Name,
 				Line:    prop.Line,
 				Col:     prop.Col,
@@ -91,6 +124,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			})
 		} else if prop.IsAssign && isReadOnlyProp(ifaces, prop.Receiver, prop.Name) {
 			diags = append(diags, Diagnostic{
+				Code:    CodeReadOnlyAssign,
 				Source:  src.Name,
 				Line:    prop.Line,
 				Col:     prop.Col,
@@ -102,6 +136,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	for _, b := range p.BinOps {
 		if _, ok := checkBinOp(b.Op, b.Left, b.Right); !ok {
 			diags = append(diags, Diagnostic{
+				Code:    CodeInvalidBinOp,
 				Source:  src.Name,
 				Line:    b.Line,
 				Col:     b.Col,
@@ -112,6 +147,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	for _, rc := range p.ReturnChecks {
 		if !types.IsCompatible(rc.Got, rc.Expected) {
 			diags = append(diags, Diagnostic{
+				Code:    CodeReturnTypeMismatch,
 				Source:  src.Name,
 				Line:    rc.Line,
 				Col:     rc.Col,
@@ -121,6 +157,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 	for _, err := range p.Errors {
 		diags = append(diags, Diagnostic{
+			Code:    CodeSyntaxError,
 			Source:  src.Name,
 			Line:    err.Line,
 			Col:     err.Col,
@@ -132,6 +169,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if ifaces.WPOTypes != nil {
 			if _, isWPO := ifaces.WPOTypes[inst.Name]; isWPO {
 				diags = append(diags, Diagnostic{
+					Code:    CodeWPOInstantiate,
 					Source:  src.Name,
 					Line:    inst.Line,
 					Col:     inst.Col,
@@ -148,6 +186,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					for _, k := range inst.Keys {
 						if typ.IDField != "" && k.Name == typ.IDField {
 							diags = append(diags, Diagnostic{
+								Code:    CodeIDFieldAssign,
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
@@ -157,6 +196,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 						}
 						if _, exists := typ.Fields[k.Name]; !exists {
 							diags = append(diags, Diagnostic{
+								Code:    CodeUnknownField,
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
@@ -174,6 +214,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			if en, ok := ifaces.Enums[inst.Name]; ok {
 				if len(inst.Keys) == 0 {
 					diags = append(diags, Diagnostic{
+						Code:    CodeEmptyEnum,
 						Source:  src.Name,
 						Line:    inst.Line,
 						Col:     inst.Col,
@@ -185,6 +226,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					for _, k := range inst.Keys {
 						if _, exists := en.Members[k.Name]; !exists {
 							diags = append(diags, Diagnostic{
+								Code:    CodeUnknownEnumMember,
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
@@ -199,6 +241,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 		// Neither a known type, wrap-only type, nor enum.
 		diags = append(diags, Diagnostic{
+			Code:    CodeUnknownType,
 			Source:  src.Name,
 			Line:    inst.Line,
 			Col:     inst.Col,
@@ -211,6 +254,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				target := call.Args[0].Literal
 				if lookupTypeDef(ifaces, target) == nil {
 					diags = append(diags, Diagnostic{
+						Code:    CodeUnknownWrapTarget,
 						Source:  src.Name,
 						Line:    call.Line,
 						Col:     call.Col,
@@ -224,11 +268,14 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 		fn, isBuiltin := lookupCallable(ifaces, call)
 		if fn == nil {
+			code := CodeUnknownFunction
 			msg := fmt.Sprintf("unknown function '%s'", call.Name)
 			if call.IsMethod {
+				code = CodeUnknownMethod
 				msg = fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, call.Receiver)
 			}
 			diags = append(diags, Diagnostic{
+				Code:    code,
 				Source:  src.Name,
 				Line:    call.Line,
 				Col:     call.Col,
@@ -256,6 +303,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				expected = fmt.Sprintf("%d to %d", minArgs, maxArgs)
 			}
 			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
 				Source:  src.Name,
 				Line:    call.Line,
 				Col:     call.Col,
@@ -274,6 +322,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				expected := specializeElemType(call.Receiver, call.Name, params[paramIdx].Type)
 				if !types.IsCompatible(arg.Type, expected) {
 					diags = append(diags, Diagnostic{
+						Code:   CodeTypeMismatch,
 						Source: src.Name,
 						Line:   call.Line,
 						Col:    call.Col,
@@ -320,6 +369,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		// Custom procedure or method:
 		if isCallable && !isWSE && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
+				Code:   CodeWSEInNonWSE,
 				Source: src.Name,
 				Line:   call.Line,
 				Col:    call.Col,
@@ -331,6 +381,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			})
 		} else if !call.HasBang && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
+				Code:    CodeWSEMissingBang,
 				Source:  src.Name,
 				Line:    call.Line,
 				Col:     call.Col,
@@ -423,7 +474,7 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 				if m, ok := typ.Methods[name]; ok {
 					initVars["this"] = owner
 					addParams(m.Params)
-					return m.Returns, initVars, m.WSE, true
+					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
 				}
 			}
 		}
@@ -435,7 +486,7 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 				if m, ok := en.Methods[name]; ok {
 					initVars["this"] = owner
 					addParams(m.Params)
-					return m.Returns, initVars, m.WSE, true
+					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
 				}
 			}
 		}
@@ -644,29 +695,50 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 				}
 			}
 		}
-		if typ, ok := ifaces.Types[base]; ok {
-			// Built-in "typed" methods win over custom methods on the type.
-			if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
-				if bt, ok := ifaces.Builtins.Types["typed"]; ok && bt.Methods != nil {
-					if m, ok := bt.Methods[call.Name]; ok {
-						return m, true
+		if ifaces.Types != nil {
+			if typ, ok := ifaces.Types[base]; ok {
+				// Built-in "typed" methods win over custom methods on the type.
+				if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+					if bt, ok := ifaces.Builtins.Types["typed"]; ok && bt.Methods != nil {
+						if m, ok := bt.Methods[call.Name]; ok {
+							return m, true
+						}
 					}
 				}
-			}
-			if typ.Methods != nil {
-				if m, ok := typ.Methods[call.Name]; ok {
-					return m, false
+				if typ.Methods != nil {
+					if m, ok := typ.Methods[call.Name]; ok {
+						return m, false
+					}
 				}
 			}
 		}
 		if ifaces.Enums != nil {
-			if en, ok := ifaces.Enums[base]; ok && en.Methods != nil {
-				if m, ok := en.Methods[call.Name]; ok {
-					return m, false
+			if en, ok := ifaces.Enums[base]; ok {
+				// Built-in "enum" methods win over custom methods on the enum.
+				if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+					if bt, ok := ifaces.Builtins.Types["enum"]; ok && bt.Methods != nil {
+						if m, ok := bt.Methods[call.Name]; ok {
+							return m, true
+						}
+					}
+				}
+				if en.Methods != nil {
+					if m, ok := en.Methods[call.Name]; ok {
+						return m, false
+					}
 				}
 			}
 		}
 		return nil, false
+	}
+
+	if call.VarType == "closure" {
+		return &schema.Callable{
+			Returns: "any",
+			Params: []schema.Param{
+				{Name: "args", Type: "any", Optional: true, Variadic: true},
+			},
+		}, true
 	}
 
 	if ifaces.Builtins != nil && ifaces.Builtins.Functions != nil {
@@ -677,6 +749,28 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 	if ifaces.Procedures != nil {
 		if proc, ok := ifaces.Procedures[call.Name]; ok {
 			return proc, false
+		}
+	}
+
+	// Type and enum constructors/casts, e.g. User() or Role()
+	if ifaces.Types != nil {
+		if _, ok := ifaces.Types[call.Name]; ok {
+			return &schema.Callable{
+				Returns: call.Name,
+				Params: []schema.Param{
+					{Name: "value", Type: "(thing | int)", Optional: true},
+				},
+			}, true
+		}
+	}
+	if ifaces.Enums != nil {
+		if _, ok := ifaces.Enums[call.Name]; ok {
+			return &schema.Callable{
+				Returns: call.Name,
+				Params: []schema.Param{
+					{Name: "value", Type: "(int | float | str | bytes | thing)", Optional: true},
+				},
+			}, true
 		}
 	}
 	return nil, false
