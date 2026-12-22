@@ -36,6 +36,23 @@
         "returns": "bool",
         "wse": false
       },
+      "fut": {
+        "kind": "builtin_function",
+        "name": "fut",
+        "params": [
+          {
+            "name": "callback",
+            "type": "closure"
+          },
+          {
+            "name": "args",
+            "optional": true,
+            "type": "list"
+          }
+        ],
+        "returns": "future",
+        "wse": false
+      },
       "future": {
         "kind": "builtin_function",
         "name": "future",
@@ -43,6 +60,12 @@
           {
             "name": "request_or_callback",
             "type": "(thing | typed | nil | closure)"
+          },
+          {
+            "name": "arg",
+            "optional": true,
+            "type": "any",
+            "variadic": true
           }
         ],
         "returns": "future",
@@ -456,6 +479,28 @@
         ],
         "returns": "str",
         "wse": false
+      },
+      "task": {
+        "kind": "builtin_function",
+        "name": "task",
+        "params": [
+          {
+            "name": "id_or_start",
+            "type": "(int | datetime)"
+          },
+          {
+            "name": "closure",
+            "optional": true,
+            "type": "closure"
+          },
+          {
+            "name": "args",
+            "optional": true,
+            "type": "(list | tuple)"
+          }
+        ],
+        "returns": "task",
+        "wse": true
       },
       "uuid": {
         "kind": "builtin_function",

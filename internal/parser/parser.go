@@ -17,6 +17,8 @@ type CallArg struct {
 	Literal       string
 	ClosureArity  int
 	ClosureReturn string
+	HasListLen    bool
+	ListLen       int
 }
 
 type Call struct {

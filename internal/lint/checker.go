@@ -10,25 +10,27 @@ import (
 )
 
 const (
-	CodeSyntaxError        = "syntax-error"
-	CodeUnknownProperty    = "unknown-property"
-	CodeReadOnlyAssign     = "readonly-assign"
-	CodeInvalidBinOp       = "invalid-binop"
-	CodeReturnTypeMismatch = "return-type-mismatch"
-	CodeWPOInstantiate     = "wpo-instantiate"
-	CodeIDFieldAssign      = "id-field-assign"
-	CodeEmptyEnum          = "empty-enum"
-	CodeUnknownEnumMember  = "unknown-enum-member"
-	CodeUnknownType        = "unknown-type"
-	CodeUnknownWrapTarget  = "unknown-wrap-target"
-	CodeUnknownFunction    = "unknown-function"
-	CodeUnknownMethod      = "unknown-method"
-	CodeWrongArity         = "wrong-arity"
-	CodeTypeMismatch       = "type-mismatch"
-	CodeWSEInNonWSE        = "wse-in-non-wse"
-	CodeWSEMissingBang     = "wse-missing-bang"
-	CodeUnknownVar         = "unknown-var"
-	CodeUnionMemberAccess  = "union-member-access"
+	CodeSyntaxError          = "syntax-error"
+	CodeUnknownProperty      = "unknown-property"
+	CodeReadOnlyAssign       = "readonly-assign"
+	CodeInvalidBinOp         = "invalid-binop"
+	CodeReturnTypeMismatch   = "return-type-mismatch"
+	CodeWPOInstantiate       = "wpo-instantiate"
+	CodeIDFieldAssign        = "id-field-assign"
+	CodeEmptyEnum            = "empty-enum"
+	CodeUnknownEnumMember    = "unknown-enum-member"
+	CodeUnknownType          = "unknown-type"
+	CodeUnknownWrapTarget    = "unknown-wrap-target"
+	CodeUnknownFunction      = "unknown-function"
+	CodeUnknownMethod        = "unknown-method"
+	CodeWrongArity           = "wrong-arity"
+	CodeTypeMismatch         = "type-mismatch"
+	CodeWSEInNonWSE          = "wse-in-non-wse"
+	CodeWSEMissingBang       = "wse-missing-bang"
+	CodeUnknownVar           = "unknown-var"
+	CodeUnionMemberAccess    = "union-member-access"
+	CodeClosureArityMismatch = "closure-arity-mismatch"
+	CodeDeprecated           = "deprecated"
 )
 
 type Diagnostic struct {
@@ -345,6 +347,17 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			continue
 		}
 
+		if !call.IsMethod && isBuiltin && call.Name == "future" {
+			diags = append(diags, Diagnostic{
+				Code:    CodeDeprecated,
+				Source:  src.Name,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: "'future' is deprecated; use 'fut(callback, [args])' instead",
+			})
+			continue
+		}
+
 		params := fn.Params
 		if call.IsMethod && !isBuiltin && isCustomTypeOrEnum(ifaces, call.Receiver) && len(params) > 0 {
 			params = params[1:]
@@ -400,6 +413,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 		if call.IsMethod && isBuiltin {
 			diags = append(diags, checkBuiltinMethod(ifaces, src.Name, call)...)
+		}
+		if !call.IsMethod && isBuiltin {
+			diags = append(diags, checkBuiltinFunc(src.Name, call)...)
 		}
 	}
 

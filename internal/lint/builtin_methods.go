@@ -349,3 +349,4 @@ func checkThingSearch(srcName string, call parser.Call) []Diagnostic {
 	}
 	return diags
 }
+

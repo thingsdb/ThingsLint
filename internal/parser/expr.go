@@ -168,11 +168,12 @@ func (p *Parser) parseIdent() string {
 	ident := p.advance()
 
 	if p.peek().Kind == lexer.LParen {
-		if ident.Literal == "future" {
+		isFuture := ident.Literal == "future" || ident.Literal == "fut"
+		if isFuture {
 			p.inFuture++
 		}
 		args, hasBang := p.parseCall(nil)
-		if ident.Literal == "future" {
+		if isFuture {
 			p.inFuture--
 		}
 		p.Calls = append(p.Calls, Call{
@@ -238,10 +239,13 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 				}
 			}
 			var typ, closureRet string
-			var closureArity int
+			closureArity := -1
+			var hasListLen bool
+			var listLen int
 			if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
 				typ, closureArity, closureRet = p.parseClosureWithDefaults(inferredParams)
 			} else {
+				listLen, hasListLen = p.peekListLiteralLen()
 				typ = p.parseStatement()
 			}
 			args = append(args, CallArg{
@@ -249,6 +253,8 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 				Literal:       lit,
 				ClosureArity:  closureArity,
 				ClosureReturn: closureRet,
+				HasListLen:    hasListLen,
+				ListLen:       listLen,
 			})
 
 			if !p.match(lexer.Comma) {
@@ -521,4 +527,53 @@ func (p *Parser) parseTemplate() {
 		p.advance()
 	}
 	p.expect(lexer.TemplateEnd, "expected closing '`'")
+}
+
+// peekListLiteralLen counts the top-level comma-separated elements of a list
+// literal `[...]` starting at p.pos, returning (len, true) only if the entire
+// argument is a single list literal (i.e. followed by ',' or ')').
+func (p *Parser) peekListLiteralLen() (int, bool) {
+	if p.peekAt(0).Kind != lexer.LBracket {
+		return 0, false
+	}
+	depth := 0
+	count := 0
+	sawElem := false
+	for off := 0; ; off++ {
+		tok := p.peekAt(off)
+		if tok.Kind == lexer.EOF {
+			return 0, false
+		}
+		switch tok.Kind {
+		case lexer.LBracket, lexer.LParen, lexer.LBrace:
+			if off > 0 && depth == 1 {
+				sawElem = true
+			}
+			depth++
+		case lexer.RBracket, lexer.RParen, lexer.RBrace:
+			depth--
+			if depth == 0 {
+				if tok.Kind != lexer.RBracket {
+					return 0, false
+				}
+				next := p.peekAt(off + 1).Kind
+				if next != lexer.Comma && next != lexer.RParen {
+					return 0, false
+				}
+				if sawElem {
+					count++
+				}
+				return count, true
+			}
+		case lexer.Comma:
+			if depth == 1 {
+				count++
+				sawElem = false
+			}
+		default:
+			if depth == 1 {
+				sawElem = true
+			}
+		}
+	}
 }

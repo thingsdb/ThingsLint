@@ -775,8 +775,8 @@ func TestCheckAll_WSE(t *testing.T) {
 			src: schema.Source{
 				Name: "procedure:read_only_proc",
 				Code: `
-					future(|| {
-						future(|| {
+					fut(|| {
+						fut(|| {
 							wse();
 						});
 						wse();
@@ -818,6 +818,64 @@ func TestCheckAll_WSE(t *testing.T) {
 			},
 			want: []string{
 				"'create_user' has side-effects (wse); missing '!'",
+			},
+		},
+		{
+			name: "fut callback (including nested) excludes WSE",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					fut(|| {
+						fut(|| {
+							wse();
+						});
+						wse();
+					});
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "future callback excludes WSE and emits deprecated",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					future(|| {
+						wse();
+					});
+				`,
+			},
+			want: []string{
+				"'future' is deprecated; use 'fut(callback, [args])' instead",
+			},
+		},
+		{
+			name: "fut callback (including nested) excludes WSE",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					fut(|| {
+						fut(|| {
+							create_user("alice");
+						});
+						create_user("bob");
+					});
+				`,
+			},
+			want: nil,
+		},
+		{
+			name: "future callback excludes WSE and emits deprecated",
+			src: schema.Source{
+				Name: "procedure:read_only_proc",
+				Code: `
+					future(|| {
+						create_user("alice");
+					});
+				`,
+			},
+			want: []string{
+				"'future' is deprecated; use 'fut(callback, [args])' instead",
 			},
 		},
 	}
@@ -2565,6 +2623,165 @@ func TestCheckAll_ThingSearchRules(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			diags := CheckAll(ifaces, []schema.Source{{Name: "type:Root.test", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TaskAndFutClosureArity(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"dt":   "datetime",
+				"args": "list",
+				"cb":   "closure",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// --- task(id) ---
+		{
+			name: "task by id is valid",
+			code: `|| { task(42); }`,
+		},
+		{
+			name:     "task by id rejects extra argument",
+			code:     `|| { task(42, || nil); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'task' with an id (int) takes only 1 argument",
+		},
+
+		// --- task(start, closure, [args]) ---
+		{
+			name:     "task with start datetime only is rejected",
+			code:     `|| { task(.dt); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'task' with a start time (datetime) requires a closure argument",
+		},
+		{
+			name: "task with 0-arg closure and no args is valid",
+			code: `|| { task(.dt, || nil); }`,
+		},
+		{
+			name: "task with 0-arg closure and empty args list is valid",
+			code: `|| { task(.dt, || nil, []); }`,
+		},
+		{
+			name: "task with 1-arg closure (task only) and no args is valid",
+			code: `|| { task(.dt, |t| t.again_in('days', 1)); }`,
+		},
+		{
+			name: "task with 2-arg closure (task + 1 arg) and 1-elem list is valid",
+			code: `|| { task(.dt, |t, x| x, [42]); }`,
+		},
+		{
+			name: "task with 3-arg closure and nested list elem counts top-level elements",
+			code: `|| { task(.dt, |t, x, y| x, [1, [2, 3]]); }`,
+		},
+		{
+			name: "task with dynamic args variable is skipped",
+			code: `|| { task(.dt, |t, x| x, .args); }`,
+		},
+		{
+			name: "task with closure variable is skipped",
+			code: `|| { task(.dt, .cb, [42]); }`,
+		},
+		{
+			name:     "task missing implicit task param with 1-elem list is rejected",
+			code:     `|| { task(.dt, |x| x, [42]); }`,
+			wantCode: CodeClosureArityMismatch,
+			wantMsg:  "'task' closure expects 2 parameter(s) (1 for 'task' + 1 arg(s)), got 1",
+		},
+		{
+			name:     "task with 0-arg closure and non-empty args list is rejected",
+			code:     `|| { task(.dt, || nil, [42]); }`,
+			wantCode: CodeClosureArityMismatch,
+			wantMsg:  "'task' closure expects 2 parameter(s) (1 for 'task' + 1 arg(s)), got 0",
+		},
+		{
+			name:     "task with too many closure params is rejected",
+			code:     `|| { task(.dt, |t, x, y| x, [42]); }`,
+			wantCode: CodeClosureArityMismatch,
+			wantMsg:  "'task' closure expects 2 parameter(s) (1 for 'task' + 1 arg(s)), got 3",
+		},
+
+		// --- fut(callback, [args]) ---
+		{
+			name: "fut with 0-arg closure and no args is valid",
+			code: `|| { fut(|| nil); }`,
+		},
+		{
+			name: "fut with 0-arg closure and empty args list is valid",
+			code: `|| { fut(|| nil, []); }`,
+		},
+		{
+			name: "fut with 1-arg closure and 1-elem list is valid",
+			code: `|| { fut(|x| x, [42]); }`,
+		},
+		{
+			name: "fut with 2-arg closure and nested list elem counts top-level elements",
+			code: `|| { fut(|x, y| x, [1, [2, 3]]); }`,
+		},
+		{
+			name: "fut with dynamic args variable is skipped",
+			code: `|| { fut(|x| x, .args); }`,
+		},
+		{
+			name: "fut with closure variable is skipped",
+			code: `|| { fut(.cb, [42]); }`,
+		},
+		{
+			name:     "fut with mismatched closure arity is rejected",
+			code:     `|| { fut(|x, y| x, [42]); }`,
+			wantCode: CodeClosureArityMismatch,
+			wantMsg:  "'fut' closure expects 1 parameter(s) to match 1 argument(s), got 2",
+		},
+		{
+			name:     "fut with 0-arg closure and non-empty args list is rejected",
+			code:     `|| { fut(|| nil, [42]); }`,
+			wantCode: CodeClosureArityMismatch,
+			wantMsg:  "'fut' closure expects 1 parameter(s) to match 1 argument(s), got 0",
+		},
+
+		// --- future(...) deprecated ---
+		{
+			name:     "future with closure emits deprecated without checking args",
+			code:     `|| { future(|| nil); }`,
+			wantCode: CodeDeprecated,
+			wantMsg:  "'future' is deprecated; use 'fut(callback, [args])' instead",
+		},
+		{
+			name:     "future with nil and extra args emits deprecated without wrong-arity",
+			code:     `|| { future(nil, 42, 'ok'); }`,
+			wantCode: CodeDeprecated,
+			wantMsg:  "'future' is deprecated; use 'fut(callback, [args])' instead",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
 			if tc.wantCode == "" {
 				if len(diags) != 0 {
 					t.Fatalf("expected no diagnostics, got %+v", diags)
