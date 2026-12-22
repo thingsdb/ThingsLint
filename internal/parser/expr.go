@@ -1,0 +1,514 @@
+package parser
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/thingsdb/ThingsLint/internal/lexer"
+)
+
+// Operator precedence matching LangDef opr0..opr9
+func precedence(k lexer.Kind) int {
+	switch k {
+	case lexer.Question:
+		return 1
+	case lexer.Or:
+		return 2
+	case lexer.And:
+		return 3
+	case lexer.Shl, lexer.Shr:
+		return 4
+	case lexer.Eq, lexer.NotEq, lexer.Spaceship, lexer.LtEq, lexer.GtEq, lexer.Lt, lexer.Gt:
+		return 5
+	case lexer.Pipe:
+		return 6
+	case lexer.Caret:
+		return 7
+	case lexer.Amp:
+		return 8
+	case lexer.Plus, lexer.Minus:
+		return 9
+	case lexer.Star, lexer.Slash, lexer.Percent:
+		return 10
+	default:
+		return 0
+	}
+}
+
+func isAssign(k lexer.Kind) bool {
+	switch k {
+	case lexer.Assign, lexer.PlusEq, lexer.MinusEq, lexer.MulEq,
+		lexer.DivEq, lexer.ModEq, lexer.AndEq, lexer.XorEq, lexer.OrEq:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *Parser) parseExpr(minPrec int) string {
+	typ := p.parsePrefix()
+
+	for {
+		prec := precedence(p.peek().Kind)
+		if prec == 0 || prec < minPrec {
+			break
+		}
+		op := p.advance()
+		if op.Kind == lexer.Question {
+			thenType := p.parseExpr(0)
+			p.expect(lexer.Colon, "expected ':' in ternary expression")
+			elseType := p.parseExpr(prec)
+			if thenType != "" && thenType == elseType {
+				typ = thenType
+			} else {
+				typ = ""
+			}
+			continue
+		}
+		rhsType := p.parseExpr(prec + 1)
+		p.BinOps = append(p.BinOps, BinOp{
+			Op:    op.Literal,
+			Left:  typ,
+			Right: rhsType,
+			Line:  op.Line,
+			Col:   op.Col,
+		})
+		typ = inferBinaryType(op.Kind, typ, rhsType)
+	}
+	return typ
+}
+
+func (p *Parser) parsePrefix() string {
+	for p.match(lexer.Tilde, lexer.Bang, lexer.Plus, lexer.Minus) {
+	}
+	typ := p.parsePrimary()
+	return p.parsePostfix(typ)
+}
+
+func (p *Parser) parsePrimary() string {
+	t := p.peek()
+	switch t.Kind {
+	case lexer.KwTrue, lexer.KwFalse:
+		p.advance()
+		return "bool"
+	case lexer.KwNil:
+		p.advance()
+		return "nil"
+	case lexer.Int:
+		p.advance()
+		return "int"
+	case lexer.Float:
+		p.advance()
+		return "float"
+	case lexer.String:
+		p.advance()
+		return "str"
+	case lexer.Regex:
+		p.advance()
+		return "regex"
+	case lexer.TemplateStart:
+		p.parseTemplate()
+		return "str"
+	case lexer.Ident:
+		return p.parseIdent()
+	case lexer.AnoStart:
+		p.parseThingLiteral()
+		return "thing"
+	case lexer.LBrace:
+		// Empty {} or { key: value } is a thing/dict literal, not a block.
+		if p.peekNext().Kind == lexer.RBrace ||
+			((p.peekNext().Kind == lexer.Ident || p.peekNext().Kind == lexer.String) &&
+				p.peekAt(2).Kind == lexer.Colon) {
+			p.parseThingLiteral()
+			return "thing"
+		}
+		return p.parseBlock()
+	case lexer.LBracket:
+		return p.parseArray()
+	case lexer.LParen:
+		p.advance()
+		typ := p.parseStatement()
+		p.expect(lexer.RParen, "expected ')'")
+		return typ
+	case lexer.Dot, lexer.DotDot:
+		recv := p.lookupVar("this")
+		if recv == "" {
+			recv = p.rootType
+		}
+		return p.parseChain(recv, true)
+	case lexer.Pipe, lexer.Or:
+		return p.parseClosure()
+	default:
+		p.errorf(t.Line, t.Col, "unexpected token %q", t.Literal)
+		if t.Kind != lexer.EOF && t.Kind != lexer.Semi && t.Kind != lexer.RBrace {
+			p.advance()
+		}
+		return ""
+	}
+}
+
+func (p *Parser) parsePostfix(recv string) string {
+	for {
+		switch p.peek().Kind {
+		case lexer.LBracket:
+			isSlice, idx := p.parseIndex()
+			if isSlice {
+				// Slicing keeps the collection type (e.g. list<User>[0:2] -> list<User>)
+				continue
+			}
+			recv = indexElemType(recv, idx)
+		case lexer.Dot, lexer.DotDot:
+			recv = p.parseChain(recv, false)
+		default:
+			return recv
+		}
+	}
+}
+
+func (p *Parser) parseIdent() string {
+	ident := p.advance()
+
+	if p.peek().Kind == lexer.LParen {
+		if ident.Literal == "future" {
+			p.inFuture++
+		}
+		args, hasBang := p.parseCall(nil)
+		if ident.Literal == "future" {
+			p.inFuture--
+		}
+		p.Calls = append(p.Calls, Call{
+			Name:     ident.Literal,
+			VarType:  p.lookupVar(ident.Literal),
+			Line:     ident.Line,
+			Col:      ident.Col,
+			IsMethod: false,
+			HasBang:  hasBang,
+			Args:     args,
+			InFuture: p.inFuture > 0,
+		})
+		if p.returnTypeFn != nil {
+			return p.returnTypeFn(ident.Literal)
+		}
+		return ""
+	}
+	if isAssign(p.peek().Kind) {
+		op := p.advance()
+		typ := p.parseStatement()
+		if op.Kind == lexer.Assign {
+			if typ == "" {
+				typ = "any"
+			}
+			p.setVar(ident.Literal, typ)
+		}
+		return typ
+	}
+	if p.peek().Kind == lexer.LBrace {
+		keys := p.parseThingOrEnum()
+		p.TypeInsts = append(p.TypeInsts, TypeInst{
+			Name: ident.Literal,
+			Line: ident.Line,
+			Col:  ident.Col,
+			Keys: keys,
+		})
+		return ident.Literal
+	}
+	if typ := p.lookupVar(ident.Literal); typ != "" {
+		return typ
+	}
+	if p.modules[ident.Literal] {
+		return "module:" + ident.Literal
+	}
+	p.UnknownVars = append(p.UnknownVars, UnknownVar{
+		Name: ident.Literal,
+		Line: ident.Line,
+		Col:  ident.Col,
+	})
+	return ""
+}
+
+func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
+	var args []CallArg
+	p.expect(lexer.LParen, "expected '('")
+	if p.peek().Kind != lexer.RParen {
+		for {
+			var lit string
+			if p.peek().Kind == lexer.String {
+				next := p.peekAt(1).Kind
+				if next == lexer.RParen || next == lexer.Comma {
+					lit = strings.Trim(p.peek().Literal, `'"`)
+				}
+			}
+			var typ, closureRet string
+			var closureArity int
+			if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
+				typ, closureArity, closureRet = p.parseClosureWithDefaults(inferredParams)
+			} else {
+				typ = p.parseStatement()
+			}
+			args = append(args, CallArg{
+				Type:          typ,
+				Literal:       lit,
+				ClosureArity:  closureArity,
+				ClosureReturn: closureRet,
+			})
+
+			if !p.match(lexer.Comma) {
+				break
+			}
+			if p.peek().Kind == lexer.RParen {
+				break
+			}
+		}
+	}
+	p.expect(lexer.RParen, "expected ')'")
+	hasBang := p.match(lexer.Bang)
+	return args, hasBang
+}
+
+func (p *Parser) parseIndex() (isSlice bool, idx int) {
+	isSlice = false
+	idx = -1
+
+	p.expect(lexer.LBracket, "expected '['")
+
+	// Fast path: single integer literal index like [0]
+	if p.peek().Kind == lexer.Int && p.peekAt(1).Kind == lexer.RBracket {
+		tok := p.advance() // consume int
+		p.advance()        // consume ']'
+		if n, err := strconv.Atoi(tok.Literal); err == nil {
+			idx = n
+		}
+	} else {
+		// Slice: up to 3 parts separated by ':'
+		for i := 0; i < 3; i++ {
+			if p.peek().Kind != lexer.Colon && p.peek().Kind != lexer.RBracket {
+				p.parseExpr(0)
+			}
+			if !p.match(lexer.Colon) {
+				break
+			}
+			isSlice = true
+		}
+		p.expect(lexer.RBracket, "expected ']'")
+	}
+
+	if isAssign(p.peek().Kind) {
+		p.advance()
+		p.parseStatement()
+	}
+	return isSlice, idx
+}
+
+func (p *Parser) parseChain(recv string, isChained bool) string {
+
+	for p.match(lexer.Dot, lexer.DotDot) {
+		var ident lexer.Token
+		var ok bool
+		if p.peek().Kind == lexer.KwElse {
+			ident = p.advance()
+			ok = true
+		} else {
+			ident, ok = p.expect(lexer.Ident, "expected property or method name")
+		}
+		if p.peek().Kind == lexer.LParen {
+			inferred := closureParamDefaults(recv, ident.Literal)
+			args, hasBang := p.parseCall(inferred)
+			if ok {
+				p.Calls = append(p.Calls, Call{
+					Name:      ident.Literal,
+					VarType:   p.lookupVar(ident.Literal),
+					Line:      ident.Line,
+					Col:       ident.Col,
+					IsMethod:  true,
+					Receiver:  recv,
+					HasBang:   hasBang,
+					Args:      args,
+					InFuture:  p.inFuture > 0,
+					IsChained: isChained,
+				})
+				if narrowed := narrowMethodReturn(recv, ident.Literal, args); narrowed != "" {
+					recv = narrowed
+				} else if p.methodReturnTypeFn != nil && recv != "" {
+					recv = p.methodReturnTypeFn(recv, ident.Literal)
+				} else {
+					recv = ""
+				}
+			} else {
+				recv = ""
+			}
+			isChained = true
+		} else if isAssign(p.peek().Kind) {
+			if ok && recv != "" {
+				p.Props = append(p.Props, PropAccess{
+					Receiver: recv,
+					Name:     ident.Literal,
+					Line:     ident.Line,
+					Col:      ident.Col,
+					IsAssign: true,
+				})
+			}
+			p.advance()
+			p.parseStatement()
+			return ""
+		} else {
+			if ok && recv != "" {
+				p.Props = append(p.Props, PropAccess{
+					Receiver: recv,
+					Name:     ident.Literal,
+					Line:     ident.Line,
+					Col:      ident.Col,
+				})
+				if p.propTypeFn != nil {
+					recv = p.propTypeFn(recv, ident.Literal)
+				} else {
+					recv = ""
+				}
+			} else {
+				recv = ""
+			}
+			isChained = true
+		}
+	}
+	return recv
+}
+
+func (p *Parser) parseArray() string {
+	p.expect(lexer.LBracket, "expected '['")
+	if p.match(lexer.RBracket) {
+		return "list"
+	}
+
+	var elemTypes []string
+	seen := make(map[string]bool)
+	hasAny := false
+
+	addType := func(t string) {
+		if hasAny {
+			return
+		}
+		if t == "" || t == "any" {
+			hasAny = true
+			return
+		}
+		if members, ok := UnwrapUnion(t); ok {
+			for _, m := range members {
+				m = strings.TrimSpace(m)
+				if m == "" || m == "any" {
+					hasAny = true
+					return
+				}
+				if !seen[m] {
+					seen[m] = true
+					elemTypes = append(elemTypes, m)
+				}
+			}
+			return
+		}
+		if !seen[t] {
+			seen[t] = true
+			elemTypes = append(elemTypes, t)
+		}
+	}
+
+	for {
+		addType(p.parseExpr(0))
+		if !p.match(lexer.Comma) {
+			break
+		}
+		if p.peek().Kind == lexer.RBracket {
+			break
+		}
+	}
+	p.expect(lexer.RBracket, "expected ']'")
+
+	if hasAny || len(elemTypes) == 0 {
+		return "list"
+	}
+	if len(elemTypes) == 1 {
+		return "list<" + elemTypes[0] + ">"
+	}
+	return "list<(" + strings.Join(elemTypes, " | ") + ")>"
+}
+
+func (p *Parser) parseThingLiteral() {
+	p.advance() // '{' or '&{'
+	if p.peek().Kind != lexer.RBrace {
+		for {
+			p.expect(lexer.Ident, "expected key name")
+			p.expect(lexer.Colon, "expected ':' after key name")
+			if p.peek().Kind != lexer.Comma {
+				p.parseStatement()
+			}
+			if !p.match(lexer.Comma) {
+				break
+			}
+			if p.peek().Kind == lexer.RBrace {
+				break
+			}
+		}
+	}
+	p.expect(lexer.RBrace, "expected '}'")
+}
+
+func (p *Parser) parseThingOrEnum() []TypeInstKey {
+	p.advance() // '{'
+	if p.peek().Kind == lexer.RBrace {
+		p.advance()
+		return nil
+	}
+	// Enum closure E{|x| ...}
+	if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
+		p.parseClosure()
+		p.expect(lexer.RBrace, "expected '}'")
+		return nil
+	}
+
+	var keys []TypeInstKey
+	// Key: value (thing instance) or single name (enum member)
+	if tok, ok := p.expect(lexer.Ident, "expected field or enum member name"); ok {
+		keys = append(keys, TypeInstKey{
+			Name: tok.Literal,
+			Line: tok.Line,
+			Col:  tok.Col,
+		})
+	}
+	if p.match(lexer.Colon) {
+		if p.peek().Kind != lexer.Comma {
+			p.parseStatement()
+		}
+		for p.match(lexer.Comma) {
+			if p.peek().Kind == lexer.RBrace {
+				break
+			}
+			if tok, ok := p.expect(lexer.Ident, "expected field name"); ok {
+				keys = append(keys, TypeInstKey{
+					Name: tok.Literal,
+					Line: tok.Line,
+					Col:  tok.Col,
+				})
+			}
+			p.expect(lexer.Colon, "expected ':' after field name")
+			if p.peek().Kind != lexer.Comma {
+				p.parseStatement()
+			}
+		}
+	}
+	p.expect(lexer.RBrace, "expected '}'")
+	return keys
+}
+
+func (p *Parser) parseTemplate() {
+	p.advance() // TemplateStart
+	for p.peek().Kind != lexer.TemplateEnd && p.peek().Kind != lexer.EOF {
+		if p.match(lexer.TemplateText) {
+			continue
+		}
+		if p.match(lexer.TemplateExpr) {
+			p.parseStatement()
+			p.expect(lexer.RBrace, "expected '}' in template expression")
+			continue
+		}
+		p.advance()
+	}
+	p.expect(lexer.TemplateEnd, "expected closing '`'")
+}

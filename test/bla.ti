@@ -1,2 +1,6 @@
-u = (5).of_type('User');  // of_type returns the instance with ID 5 of type User
-u.namee;  // should error
+|| -> (int) {
+    if (false) {
+        return 0;
+    };
+    42;
+};

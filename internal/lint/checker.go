@@ -28,6 +28,7 @@ const (
 	CodeWSEInNonWSE        = "wse-in-non-wse"
 	CodeWSEMissingBang     = "wse-missing-bang"
 	CodeUnknownVar         = "unknown-var"
+	CodeUnionMemberAccess  = "union-member-access"
 )
 
 type Diagnostic struct {
@@ -48,7 +49,6 @@ func CheckAll(ifaces *schema.Interfaces, sources []schema.Source) []Diagnostic {
 
 func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	var diags []Diagnostic
-
 	lookupReturn := func(name string) string {
 		if ifaces.Builtins != nil {
 			if f, ok := ifaces.Builtins.Functions[name]; ok {
@@ -325,20 +325,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 	for _, call := range p.Calls {
 		if call.IsMethod {
-			if call.Name == "wrap" && len(call.Args) > 0 && call.Args[0].Literal != "" {
-				target := call.Args[0].Literal
-				if lookupTypeDef(ifaces, target) == nil {
-					diags = append(diags, Diagnostic{
-						Code:    CodeUnknownWrapTarget,
-						Source:  src.Name,
-						Line:    call.Line,
-						Col:     call.Col,
-						Message: fmt.Sprintf("unknown wrap target type '%s'", target),
-					})
-				}
-			}
+			diags = append(diags, checkTypeMethod(ifaces, src.Name, call)...)
 			if call.Receiver == "" || call.Receiver == "any" {
-				continue // unknown receiver type; skip method lookup to avoid false positives
+				continue
 			}
 		}
 		fn, isBuiltin := lookupCallable(ifaces, call)
@@ -358,13 +347,12 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			})
 			continue
 		}
-		params := fn.Params
 
+		params := fn.Params
 		if call.IsMethod && !isBuiltin && isCustomTypeOrEnum(ifaces, call.Receiver) && len(params) > 0 {
 			params = params[1:]
 		}
 		minArgs, maxArgs := paramArity(params)
-
 		argCount := len(call.Args)
 
 		hasMax := maxArgs >= 0
@@ -407,6 +395,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					})
 				}
 			}
+		}
+
+		if call.IsMethod && isBuiltin {
+			diags = append(diags, checkBuiltinMethod(src.Name, call)...)
 		}
 	}
 
@@ -1051,4 +1043,66 @@ func replaceTypeParam(typ, param, replacement string) string {
 
 func isIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+func checkTypeMethod(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
+	switch call.Name {
+	case "wrap":
+		if len(call.Args) > 0 && call.Args[0].Literal != "" {
+			target := call.Args[0].Literal
+			if lookupTypeDef(ifaces, target) == nil {
+				return []Diagnostic{{
+					Code:    CodeUnknownWrapTarget,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: fmt.Sprintf("unknown wrap target type '%s'", target),
+				}}
+			}
+		}
+	}
+	return nil
+}
+
+func checkBuiltinMethod(srcName string, call parser.Call) []Diagnostic {
+	switch call.Name {
+	case "sort":
+		base, _ := parser.SplitGeneric(call.Receiver)
+		if base != "list" && base != "tuple" {
+			return nil
+		}
+		var diags []Diagnostic
+		if len(call.Args) == 2 {
+			if call.Args[0].Type == "bool" {
+				diags = append(diags, Diagnostic{
+					Code:    CodeTypeMismatch,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: "'sort' cannot take a second argument when the first argument is a bool",
+				})
+			} else if call.Args[0].ClosureArity == 2 {
+				diags = append(diags, Diagnostic{
+					Code:    CodeTypeMismatch,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: "'sort' cannot use the 'reverse' argument with a 2-argument comparator closure",
+				})
+			}
+		}
+		if len(call.Args) >= 1 && call.Args[0].ClosureArity == 2 {
+			if call.Args[0].ClosureReturn != "" && !types.IsCompatible(call.Args[0].ClosureReturn, "int") {
+				diags = append(diags, Diagnostic{
+					Code:    CodeTypeMismatch,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: fmt.Sprintf("'sort' 2-argument comparator closure must return int, got %s", call.Args[0].ClosureReturn),
+				})
+			}
+		}
+		return diags
+	}
+	return nil
 }

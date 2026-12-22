@@ -2874,3 +2874,470 @@ for (u in users) {
 		})
 	}
 }
+
+func TestCheckAll_ListReduceParamInference(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"reduce": {
+							Returns: "any",
+							Params: []schema.Param{
+								{Name: "cb", Type: "closure"},
+								{Name: "init", Type: "any", Optional: true},
+							},
+						},
+						"push": {
+							Returns: "self",
+							Params:  []schema.Param{{Name: "item", Type: "any"}},
+							WSE:     true,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid reduce with accumulator first and element second",
+			code: `
+x = [7, 8, 9].reduce(|o, i| {
+	o.push(i);
+	o;
+}, []);`,
+		},
+		{
+			name: "swapped reduce params catches calling list method on int element",
+			code: `
+x = [7, 8, 9].reduce(|o, i| {
+	i.push(o);
+	i;
+}, []);`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'push' on type 'int'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TypeGuardNarrowing(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"is_nil": {
+					Returns: "bool",
+					Params:  []schema.Param{{Name: "value", Type: "any"}},
+				},
+				"is_error": {
+					Returns: "bool",
+					Params:  []schema.Param{{Name: "value", Type: "any"}},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"user_or_nil": "(User | nil)",
+					"user_or_err": "(User | error)",
+				},
+			},
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+					"age":  "int",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "if (!is_nil(x)) narrows (User | nil) to User",
+			code: `|| {
+				u = .user_or_nil;
+				if (!is_nil(u)) {
+					u.name + '!';
+				};
+			}`,
+		},
+		{
+			name: "if (!is_nil(x)) still catches typo on narrowed User",
+			code: `|| {
+				u = .user_or_nil;
+				if (!is_nil(u)) {
+					u.nmae;
+				};
+			}`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 'nmae' on type 'User'",
+		},
+		{
+			name: "if (is_nil(x)) else narrows else branch to User",
+			code: `|| {
+				u = .user_or_nil;
+				if (is_nil(u)) {
+					'missing';
+				} else {
+					u.age + 1;
+				};
+			}`,
+		},
+		{
+			name: "if (is_nil(x)) else catches invalid binop on narrowed field",
+			code: `|| {
+				u = .user_or_nil;
+				if (is_nil(u)) {
+					'missing';
+				} else {
+					u.name + 1;
+				};
+			}`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name: "if (!is_error(x)) narrows (User | error) to User",
+			code: `|| {
+				u = .user_or_err;
+				if (!is_error(u)) {
+					u.name + '!';
+				};
+			}`,
+		},
+		{
+			name: "if (!is_error(x)) catches unknown property on narrowed User",
+			code: `|| {
+				u = .user_or_err;
+				if (!is_error(u)) {
+					u.nmae;
+				};
+			}`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 'nmae' on type 'User'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TypeGuardNarrowing_AllGuards(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"is_array": {Returns: "bool", Params: []schema.Param{{Name: "value", Type: "any"}}},
+				"is_raw":   {Returns: "bool", Params: []schema.Param{{Name: "value", Type: "any"}}},
+				"is_email": {Returns: "bool", Params: []schema.Param{{Name: "value", Type: "any"}}},
+				"is_nan":   {Returns: "bool", Params: []schema.Param{{Name: "value", Type: "any"}}},
+				"is_nil":   {Returns: "bool", Params: []schema.Param{{Name: "value", Type: "any"}}},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"str_or_nil":   "(str | nil)",
+					"float_or_nil": "(float | nil)",
+					"arr_or_nil":   "(list | tuple | nil)",
+					"raw_or_int":   "(str | bytes | mpdata | int)",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "is_email narrows positive branch to str",
+			code: `|| {
+				x = .str_or_nil;
+				if (is_email(x)) {
+					x + '!';
+				};
+			}`,
+		},
+		{
+			name: "!is_email does NOT strip str from (str | nil)",
+			code: `|| {
+				x = .str_or_nil;
+				if (!is_email(x)) {
+					x + 1;
+				};
+			}`,
+			// If str were stripped, x would be nil and we'd get invalid-binop on nil + int.
+			// Keeping (str | nil) should still flag str/nil incompatibility or stay unnarrowed.
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `(str | nil)` and `int`",
+		},
+		{
+			name: "is_email else branch does NOT strip str from (str | nil)",
+			code: `|| {
+				x = .str_or_nil;
+				if (is_email(x)) {
+					'ok';
+				} else {
+					x + 1;
+				};
+			}`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `(str | nil)` and `int`",
+		},
+		{
+			name: "!is_nan does NOT strip float from (float | nil)",
+			code: `|| {
+				x = .float_or_nil;
+				if (!is_nan(x)) {
+					x + '!';
+				};
+			}`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `(float | nil)` and `str`",
+		},
+		{
+			name: "!is_array strips list and tuple leaving nil",
+			code: `|| {
+				x = .arr_or_nil;
+				if (!is_array(x)) {
+					x + 1;
+				};
+			}`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `nil` and `int`",
+		},
+		{
+			name: "!is_raw strips str, bytes, mpdata leaving int",
+			code: `|| {
+				x = .raw_or_int;
+				if (!is_raw(x)) {
+					x + 1;
+				};
+			}`,
+		},
+		{
+			name: "is_raw positive branch catches int-only binop",
+			code: `|| {
+				x = .raw_or_int;
+				if (is_raw(x)) {
+					x + 1;
+				};
+			}`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `(str | bytes | mpdata)` and `int`",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_SortRules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"sort": {
+							Name:    "sort",
+							Returns: "list",
+							Params: []schema.Param{
+								{Name: "callback_or_reverse", Type: "(closure | bool)", Optional: true},
+								{Name: "reverse", Type: "bool", Optional: true},
+							},
+						},
+					},
+				},
+				"tuple": {
+					Methods: map[string]*schema.Callable{
+						"sort": {
+							Name:    "sort",
+							Returns: "list",
+							Params: []schema.Param{
+								{Name: "callback_or_reverse", Type: "(closure | bool)", Optional: true},
+								{Name: "reverse", Type: "bool", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"nums":  "list<int>",
+					"pair":  "tuple<int>",
+					"store": "Store",
+				},
+			},
+			"Store": {
+				Methods: map[string]*schema.Callable{
+					"sort": {
+						Name:    "sort",
+						Returns: "list",
+						Params: []schema.Param{
+							{Name: "self", Type: "Store"},
+							{Name: "desc", Type: "bool"},
+							{Name: "stable", Type: "bool"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "no arguments is valid",
+			code: `|| { .nums.sort(); }`,
+		},
+		{
+			name: "single bool reverse argument is valid",
+			code: `|| { .nums.sort(true); }`,
+		},
+		{
+			name: "1-arg closure with reverse is valid",
+			code: `|| { .nums.sort(|x| x, true); }`,
+		},
+		{
+			name: "2-arg comparator returning int is valid",
+			code: `|| { .nums.sort(|a, b| a <=> b); }`,
+		},
+		{
+			name: "2-arg comparator with explicit int return hint is valid",
+			code: `|| { .nums.sort(|a, b| -> (int) { a <=> b }); }`,
+		},
+		{
+			name:     "bool followed by second argument is rejected",
+			code:     `|| { .nums.sort(true, false); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'sort' cannot take a second argument when the first argument is a bool",
+		},
+		{
+			name:     "2-arg comparator with reverse is rejected on list",
+			code:     `|| { .nums.sort(|a, b| a <=> b, true); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'sort' cannot use the 'reverse' argument with a 2-argument comparator closure",
+		},
+		{
+			name:     "2-arg comparator with reverse is rejected on tuple",
+			code:     `|| { .pair.sort(|a, b| a <=> b, true); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'sort' cannot use the 'reverse' argument with a 2-argument comparator closure",
+		},
+		{
+			name:     "2-arg comparator returning bool is rejected",
+			code:     `|| { .nums.sort(|a, b| a < b); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'sort' 2-argument comparator closure must return int, got bool",
+		},
+		{
+			name: "custom type sort method is untouched",
+			code: `|| { .store.sort(true, false); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
