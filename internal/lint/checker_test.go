@@ -183,7 +183,7 @@ func TestCheckAll_TypeAndEnumLiteralValidation(t *testing.T) {
 	diags := CheckAll(ifaces, sources)
 	var gotField, gotMember bool
 	for _, d := range diags {
-		if strings.Contains(d.Message, "unknown field 'nmae' on type 'User'") {
+		if strings.Contains(d.Message, "unknown property 'nmae' on type 'User'") {
 			gotField = true
 		}
 		if strings.Contains(d.Message, "unknown member 'SUPERUSER' on enum 'Role'") {
@@ -1760,7 +1760,7 @@ func TestCheckAll_ListFindPreservesElementType(t *testing.T) {
 		{
 			name:    "unknown property on list.find result is rejected",
 			code:    `.users.find(|x, y| x).x;`,
-			wantSub: "unknown property 'x' on type 'User'",
+			wantSub: "unknown property 'x' on type '(User | nil)'",
 		},
 	}
 
@@ -2027,58 +2027,6 @@ func TestCheckAll_LiveMethodClosureReturn(t *testing.T) {
 				}
 			}
 			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
-		})
-	}
-}
-
-func TestUnwrapUnion(t *testing.T) {
-	tests := []struct {
-		name   string
-		in     string
-		want   []string
-		wantOK bool
-	}{
-		{
-			name:   "simple parenthesized union",
-			in:     "(int | float | str | bytes | thing | typed)",
-			want:   []string{"int", "float", "str", "bytes", "thing", "typed"},
-			wantOK: true,
-		},
-		{
-			name:   "nested generics and unions",
-			in:     "(list<(int | str)> | dict<str:int> | nil)",
-			want:   []string{"list<(int | str)>", "dict<str:int>", "nil"},
-			wantOK: true,
-		},
-		{
-			name:   "single parenthesized type is not a union",
-			in:     "(User)",
-			wantOK: false,
-		},
-		{
-			name:   "plain type",
-			in:     "str",
-			wantOK: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := unwrapUnion(tc.in)
-			if ok != tc.wantOK {
-				t.Fatalf("unwrapUnion(%q) ok = %v, want %v (got %v)", tc.in, ok, tc.wantOK, got)
-			}
-			if !ok {
-				return
-			}
-			if len(got) != len(tc.want) {
-				t.Fatalf("unwrapUnion(%q) = %v, want %v", tc.in, got, tc.want)
-			}
-			for i := range tc.want {
-				if got[i] != tc.want[i] {
-					t.Fatalf("unwrapUnion(%q)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
-				}
-			}
 		})
 	}
 }
@@ -2384,6 +2332,14 @@ for (x, n in ['a', 1]) {
 func TestCheckAll_DictGenericReturn(t *testing.T) {
 	ifaces := &schema.Interfaces{
 		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"uuid": {
+					Name:    "uuid",
+					Params:  []schema.Param{{Name: "inp", Type: "str"}},
+					Returns: "uuid",
+					WSE:     false,
+				},
+			},
 			Types: map[string]*schema.BuiltinType{
 				"dict": {
 					Methods: map[string]*schema.Callable{
@@ -2425,26 +2381,26 @@ func TestCheckAll_DictGenericReturn(t *testing.T) {
 	}{
 		{
 			name:     "dict.del returns value type str, adding int errors",
-			code:     `x = .lookup.del(u); x + 4;`,
+			code:     `x = .lookup.del(uuid(u)); x + 4;`,
 			wantCode: CodeInvalidBinOp,
 			wantMsg:  "`+` not supported between `str` and `int`",
 		},
 		{
 			name: "dict.del returns value type str, concatenating str is valid",
-			code: `x = .lookup.del(u); x + "!";`,
+			code: `x = .lookup.del(uuid(u)); x + "!";`,
 		},
 		{
 			name:     "dict.get returns value type str, adding int errors",
-			code:     `x = .lookup.get(u); x + 4;`,
+			code:     `x = .lookup.get(uuid(u)); x + 4;`,
 			wantCode: CodeInvalidBinOp,
-			wantMsg:  "`+` not supported between `str` and `int`",
+			wantMsg:  "`+` not supported between `(str | nil)` and `int`",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			diags := CheckAll(ifaces, []schema.Source{
-				{Name: "test.ti", Code: tc.code, Vars: map[string]string{"u": "uuid"}},
+				{Name: "test.ti", Code: tc.code, Vars: map[string]any{"u": "as_uuid"}},
 			})
 			if tc.wantCode == "" {
 				if len(diags) != 0 {
@@ -2497,21 +2453,21 @@ func TestCheckAll_UnknownVar(t *testing.T) {
 	tests := []struct {
 		name    string
 		code    string
-		vars    map[string]string
+		vars    map[string]any
 		wantVar string // empty means expect no unknown-var diagnostics
 	}{
 		// ... (all other cases unchanged)
 		{
 			name: "variable injected via Source.Vars",
 			code: "limit + 1;",
-			vars: map[string]string{
-				"limit": "int",
+			vars: map[string]any{
+				"limit": 0,
 			},
 		},
 		{
 			name:    "unknown variable even when Source.Vars has other keys",
 			code:    "limit + missing;",
-			vars:    map[string]string{"limit": "int"},
+			vars:    map[string]any{"limit": 0},
 			wantVar: "missing",
 		},
 		{
@@ -2553,6 +2509,14 @@ func TestCheckAll_UnknownVar(t *testing.T) {
 func TestCheckAll_DictVmap(t *testing.T) {
 	ifaces := &schema.Interfaces{
 		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"uuid": {
+					Name:    "uuid",
+					Params:  []schema.Param{{Name: "inp", Type: "str"}},
+					Returns: "uuid",
+					WSE:     false,
+				},
+			},
 			Types: map[string]*schema.BuiltinType{
 				"dict": {
 					Methods: map[string]*schema.Callable{
@@ -2594,26 +2558,26 @@ func TestCheckAll_DictVmap(t *testing.T) {
 	tests := []struct {
 		name     string
 		code     string
-		vars     map[string]string
+		vars     map[string]any
 		wantCode string
 		wantMsg  string
 	}{
 		{
 			name: "vmap closure receives V (str) and returns dict<K:str> from hint",
-			code: `r = .d.vmap(|v| -> (str) v.upper()); r.get(u) + "!";`,
-			vars: map[string]string{"u": "uuid"},
+			code: `r = .d.vmap(|v| -> (str) v.upper()); r.get(uuid(u)) + "!";`,
+			vars: map[string]any{"u": "as_uuid"},
 		},
 		{
 			name:     "vmap with str return hint yields dict<uuid:str>, adding int to value errors",
-			code:     `r = .d.vmap(|v| -> (str) v.upper()); r.get(u) + 4;`,
-			vars:     map[string]string{"u": "uuid"},
+			code:     `r = .d.vmap(|v| -> (str) v.upper()); r.get(uuid(u)) + 4;`,
+			vars:     map[string]any{"u": "as_uuid"},
 			wantCode: CodeInvalidBinOp,
-			wantMsg:  "`+` not supported between `str` and `int`",
+			wantMsg:  "`+` not supported between `(str | nil)` and `int`",
 		},
 		{
 			name: "vmap without return hint yields dict<uuid:any>",
-			code: `r = .d.vmap(|v| 123); r.get(u) + 4;`,
-			vars: map[string]string{"u": "uuid"},
+			code: `r = .d.vmap(|v| 123); r.get(uuid(u)) + 4;`,
+			vars: map[string]any{"u": "as_uuid"},
 		},
 		{
 			name:     "vmap passes V (str) to callback, invalid op on v errors",
@@ -2631,6 +2595,269 @@ func TestCheckAll_DictVmap(t *testing.T) {
 					Code: tc.code,
 					Vars: tc.vars,
 				},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_DictAndListMethods(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Functions: map[string]*schema.Callable{
+				"uuid": {
+					Name:    "uuid",
+					Params:  []schema.Param{{Name: "inp", Type: "str"}},
+					Returns: "uuid",
+				},
+			},
+			Types: map[string]*schema.BuiltinType{
+				"dict": {
+					Methods: map[string]*schema.Callable{
+						"copy":        {Returns: "dict<K:V>", Params: []schema.Param{{Name: "deep", Type: "int", Optional: true}}},
+						"dup":         {Returns: "dict<K:V>", Params: []schema.Param{{Name: "deep", Type: "int", Optional: true}}},
+						"filter":      {Returns: "dict<K:V>", Params: []schema.Param{{Name: "callback", Type: "closure"}}},
+						"keys":        {Returns: "list<K>"},
+						"values":      {Returns: "list<V>"},
+						"restriction": {Returns: "[str, str]"},
+						"has":         {Returns: "bool", Params: []schema.Param{{Name: "key", Type: "K"}}},
+						"set":         {Returns: "V", Params: []schema.Param{{Name: "key", Type: "K"}, {Name: "value", Type: "V"}}, WSE: true},
+						"del":         {Returns: "V", Params: []schema.Param{{Name: "key", Type: "K"}}, WSE: true},
+						"vmap":        {Returns: "dict<K:any>", Params: []schema.Param{{Name: "callback", Type: "closure"}}},
+					},
+				},
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"choice": {Returns: "T"},
+						"copy":   {Returns: "list<T>", Params: []schema.Param{{Name: "deep", Type: "int", Optional: true}}},
+						"dup":    {Returns: "list<T>", Params: []schema.Param{{Name: "deep", Type: "int", Optional: true}}},
+						"every":  {Returns: "bool", Params: []schema.Param{{Name: "callback", Type: "closure"}}},
+						"extend": {Returns: "int", Params: []schema.Param{{Name: "source", Type: "(list<T> | tuple<T>)"}}, WSE: true},
+						"map_id": {Returns: "list<int>"},
+						"push":   {Returns: "int", Params: []schema.Param{{Name: "item", Type: "any", Variadic: true}}, WSE: true},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{Kind: "type", Name: "Root"},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"lookup":  "dict<uuid:str>",
+					"numbers": "list<int>",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// --- dict ---
+		{
+			name: "dict.copy preserves dict<K:V>",
+			code: `c = .lookup.copy(); c.values()[0] + "!";`,
+		},
+		{
+			name:     "dict.copy preserves dict<K:V> and catches invalid binop on value",
+			code:     `c = .lookup.copy(); c.values()[0] + 4;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name: "dict.filter preserves dict<K:V>",
+			code: `f = .lookup.filter(|k, v| v == "a"); f.set(uuid(u), "b");`,
+		},
+		{
+			name: "dict.restriction returns [str, str]",
+			code: `r = .lookup.restriction(); r[0] + r[1];`,
+		},
+		{
+			name:     "dict.restriction element 0 is str, adding int errors",
+			code:     `r = .lookup.restriction(); r[0] + 1;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name:     "dict.values returns list<V>, adding int to element errors",
+			code:     `vs = .lookup.values(); vs[0] + 1;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+
+		// --- list ---
+		{
+			name: "list.choice returns T (int)",
+			code: `.numbers.choice() + 1;`,
+		},
+		{
+			name:     "list.choice returns T (int), adding str errors",
+			code:     `.numbers.choice() + "x";`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `int` and `str`",
+		},
+		{
+			name: "list.copy preserves list<T>",
+			code: `c = .numbers.copy(); c[0] + 1;`,
+		},
+		{
+			name:     "list.copy preserves list<T> and catches invalid binop",
+			code:     `c = .numbers.copy(); c[0] + "x";`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `int` and `str`",
+		},
+		{
+			name: "list.extend accepts list<int>",
+			code: `.numbers.extend([5, 6, 8]);`,
+		},
+		{
+			name: "list.map_id returns list<int>",
+			code: `ids = .numbers.map_id(); ids[0] + 1;`,
+		},
+		{
+			name:     "list.every returns bool, adding int errors",
+			code:     `.numbers.every(|n| n > 0) + 1;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `bool` and `int`",
+		},
+		{
+			name: "list.extend accepts list<int>",
+			code: `.numbers.extend([5, 6, 8]);`,
+		},
+		{
+			name: "list.extend accepts empty list",
+			code: `.numbers.extend([]);`,
+		},
+		{
+			name:     "list.extend rejects mixed list<(int | str)> on list<int>",
+			code:     `.numbers.extend([5, 6, 'c']);`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (list<int> | tuple<int>), got list<(int | str)>",
+		},
+		{
+			name:     "list.extend rejects list<str> on list<int>",
+			code:     `.numbers.extend(['a', 'b']);`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (list<int> | tuple<int>), got list<str>",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code, Vars: map[string]any{"u": "as_uuid"}},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_OfTypeAndMapType(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"int": {
+					Methods: map[string]*schema.Callable{
+						"of_type": {
+							Returns: "typed",
+							Params:  []schema.Param{{Name: "type", Type: "str"}},
+						},
+					},
+				},
+				"list": {
+					Methods: map[string]*schema.Callable{
+						"map_type": {
+							Returns: "list<typed>",
+							Params:  []schema.Param{{Name: "type", Type: "str"}},
+						},
+					},
+				},
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+					"age":  "int",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		vars     map[string]any
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "int.of_type allows valid field on narrowed type",
+			code: `u = (5).of_type('User'); u.name + '!';`,
+		},
+		{
+			name:     "int.of_type catches unknown field on narrowed type",
+			code:     `u = (5).of_type('User'); u.namee;`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "namee",
+		},
+		{
+			name:     "int.of_type catches invalid binop on narrowed field",
+			code:     `u = (5).of_type('User'); u.name + 1;`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `str` and `int`",
+		},
+		{
+			name: "int.of_type with dynamic variable falls back cleanly",
+			code: `u = (5).of_type(t); u.anything;`,
+			vars: map[string]any{"t": "str"},
+		},
+		{
+			name: "list.map_type narrows to list<User> for indexing and loops",
+			code: `
+users = [1, 2].map_type('User');
+users[0].name + '!';
+for (u in users) {
+    u.age + 1;
+};`,
+		},
+		{
+			name:     "list.map_type catches unknown field on element",
+			code:     `users = [1, 2].map_type('User'); users[0].namee;`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "namee",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code, Vars: tc.vars},
 			})
 			if tc.wantCode == "" {
 				if len(diags) != 0 {

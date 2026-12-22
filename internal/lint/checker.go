@@ -17,7 +17,6 @@ const (
 	CodeReturnTypeMismatch = "return-type-mismatch"
 	CodeWPOInstantiate     = "wpo-instantiate"
 	CodeIDFieldAssign      = "id-field-assign"
-	CodeUnknownField       = "unknown-field"
 	CodeEmptyEnum          = "empty-enum"
 	CodeUnknownEnumMember  = "unknown-enum-member"
 	CodeUnknownType        = "unknown-type"
@@ -79,7 +78,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 	var lookupMethodReturn func(recv, name string) string
 	lookupMethodReturn = func(recv, name string) string {
-		if members, ok := unwrapUnion(recv); ok {
+		if members, ok := parser.UnwrapUnion(recv); ok {
 			for _, m := range members {
 				if c := lookupMethodReturn(m, name); c != "" {
 					return c
@@ -177,7 +176,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if !isKnown {
 			if strings.HasPrefix(prop.Receiver, "{") && strings.HasSuffix(prop.Receiver, "}") {
 				isKnown = true
-			} else if members, ok := unwrapUnion(prop.Receiver); ok {
+			} else if members, ok := parser.UnwrapUnion(prop.Receiver); ok {
 				isKnown = true
 				for _, m := range members {
 					if m == "any" || m == "thing" {
@@ -272,11 +271,11 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 						}
 						if _, exists := typ.Fields[k.Name]; !exists {
 							diags = append(diags, Diagnostic{
-								Code:    CodeUnknownField,
+								Code:    CodeUnknownProperty,
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
-								Message: fmt.Sprintf("unknown field '%s' on type '%s'", k.Name, inst.Name),
+								Message: fmt.Sprintf("unknown property '%s' on type '%s'", k.Name, inst.Name),
 							})
 						}
 					}
@@ -471,7 +470,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 }
 
 func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable {
-	if members, ok := unwrapUnion(recv); ok {
+	if members, ok := parser.UnwrapUnion(recv); ok {
 		for _, m := range members {
 			if c := lookupMethod(ifaces, m, name); c != nil {
 				return c
@@ -504,7 +503,7 @@ func lookupProp(ifaces *schema.Interfaces, recv, name string) (string, bool) {
 	if recv == "" {
 		return "", false
 	}
-	if members, ok := unwrapUnion(recv); ok {
+	if members, ok := parser.UnwrapUnion(recv); ok {
 		for _, m := range members {
 			if typ, found := lookupProp(ifaces, m, name); found {
 				return typ, true
@@ -540,9 +539,13 @@ func lookupProp(ifaces *schema.Interfaces, recv, name string) (string, bool) {
 }
 
 func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn string, initVars map[string]string, isWSE bool, isCallable bool) {
-	initVars = src.Vars
-	if initVars == nil {
+	if src.Vars == nil {
+		initVars = make(map[string]string, 0)
+	} else {
 		initVars = make(map[string]string, len(src.Vars))
+		for k, v := range src.Vars {
+			initVars[k] = inferJSONType(v)
+		}
 	}
 
 	if src.IsFile {
@@ -669,6 +672,23 @@ func checkBinOp(op, left, right string) (string, bool) {
 	// Skip when either side is unknown or dynamic.
 	if left == "" || right == "" || left == "any" || right == "any" {
 		return "any", true
+	}
+
+	if members, ok := parser.UnwrapUnion(left); ok {
+		for _, m := range members {
+			if res, ok := checkBinOp(op, m, right); ok {
+				return res, true
+			}
+		}
+		return "", false
+	}
+	if members, ok := parser.UnwrapUnion(right); ok {
+		for _, m := range members {
+			if res, ok := checkBinOp(op, left, m); ok {
+				return res, true
+			}
+		}
+		return "", false
 	}
 
 	isNum := func(t string) bool { return t == "int" || t == "float" }
@@ -803,7 +823,7 @@ func isBuiltinCollectionMutator(call parser.Call) bool {
 
 func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callable, bool) {
 	if call.IsMethod {
-		if members, ok := unwrapUnion(call.Receiver); ok {
+		if members, ok := parser.UnwrapUnion(call.Receiver); ok {
 			for _, m := range members {
 				sub := call
 				sub.Receiver = m
@@ -957,43 +977,6 @@ func parseClosureSig(sig string) *schema.Callable {
 		Returns: ret,
 		Params:  params,
 	}
-}
-
-// unwrapUnion returns the member types if t is a parenthesized union like
-// "(int | str | bytes)". Otherwise it returns nil, false.
-func unwrapUnion(t string) ([]string, bool) {
-	t = strings.TrimSpace(t)
-	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
-		return nil, false
-	}
-	inner := t[1 : len(t)-1]
-	var parts []string
-	depth := 0
-	start := 0
-	for i := 0; i < len(inner); i++ {
-		switch inner[i] {
-		case '(', '<', '{', '[':
-			depth++
-		case ')', '>', '}', ']':
-			if depth > 0 {
-				depth--
-			}
-		case '|':
-			if depth == 0 {
-				if p := strings.TrimSpace(inner[start:i]); p != "" {
-					parts = append(parts, p)
-				}
-				start = i + 1
-			}
-		}
-	}
-	if p := strings.TrimSpace(inner[start:]); p != "" {
-		parts = append(parts, p)
-	}
-	if len(parts) <= 1 {
-		return nil, false
-	}
-	return parts, true
 }
 
 // parseInlineThingProp looks up prop in an inline thing shape like

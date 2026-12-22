@@ -488,3 +488,55 @@ func TestIndexElemType(t *testing.T) {
 		}
 	}
 }
+
+func TestUnwrapUnion(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     string
+		want   []string
+		wantOK bool
+	}{
+		{
+			name:   "simple parenthesized union",
+			in:     "(int | float | str | bytes | thing | typed)",
+			want:   []string{"int", "float", "str", "bytes", "thing", "typed"},
+			wantOK: true,
+		},
+		{
+			name:   "nested generics and unions",
+			in:     "(list<(int | str)> | dict<str:int> | nil)",
+			want:   []string{"list<(int | str)>", "dict<str:int>", "nil"},
+			wantOK: true,
+		},
+		{
+			name:   "single parenthesized type is not a union",
+			in:     "(User)",
+			wantOK: false,
+		},
+		{
+			name:   "plain type",
+			in:     "str",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := UnwrapUnion(tc.in)
+			if ok != tc.wantOK {
+				t.Fatalf("unwrapUnion(%q) ok = %v, want %v (got %v)", tc.in, ok, tc.wantOK, got)
+			}
+			if !ok {
+				return
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("unwrapUnion(%q) = %v, want %v", tc.in, got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Fatalf("unwrapUnion(%q)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}

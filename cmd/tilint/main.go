@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -29,6 +31,22 @@ const (
 	colorCyan   = "\033[36m"
 )
 
+func loadVarsFile(path string) (map[string]any, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+
+	var out map[string]any
+	if err := dec.Decode(&out); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
 func main() {
 	var files stringSlice
 	var sources []schema.Source
@@ -51,7 +69,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	var initialVars map[string]string
+	var initialVars map[string]any
 	if *varsPath != "" {
 		var err error
 		initialVars, err = loadVarsFile(*varsPath)

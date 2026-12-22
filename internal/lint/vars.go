@@ -1,31 +1,9 @@
-package main
+package lint
 
 import (
-	"bytes"
 	"encoding/json"
-	"os"
 	"strings"
 )
-
-func loadVarsFile(path string) (map[string]string, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-
-	var raw map[string]any
-	if err := dec.Decode(&raw); err != nil {
-		return nil, err
-	}
-
-	out := make(map[string]string, len(raw))
-	for k, v := range raw {
-		out[k] = inferJSONType(v)
-	}
-	return out, nil
-}
 
 func inferJSONType(v any) string {
 	switch x := v.(type) {

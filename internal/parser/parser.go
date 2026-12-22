@@ -981,12 +981,8 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 					InFuture:  p.inFuture > 0,
 					IsChained: isChained,
 				})
-				if base, gargs := SplitGeneric(recv); base == "dict" && len(gargs) == 2 && ident.Literal == "vmap" && len(args) >= 1 {
-					valType := "any"
-					if ret := closureReturnType(args[0].Type); ret != "" && ret != "any" {
-						valType = ret
-					}
-					recv = fmt.Sprintf("dict<%s:%s>", gargs[0], valType)
+				if narrowed := narrowMethodReturn(recv, ident.Literal, args); narrowed != "" {
+					recv = narrowed
 				} else if p.methodReturnTypeFn != nil && recv != "" {
 					recv = p.methodReturnTypeFn(recv, ident.Literal)
 				} else {
@@ -1037,19 +1033,40 @@ func (p *Parser) parseArray() string {
 		return "list"
 	}
 
-	elemType := ""
-	mixed := false
-	for {
-		t := p.parseExpr(0)
-		if !mixed {
-			if t == "" || t == "any" {
-				mixed = true
-			} else if elemType == "" {
-				elemType = t
-			} else if elemType != t {
-				mixed = true
-			}
+	var elemTypes []string
+	seen := make(map[string]bool)
+	hasAny := false
+
+	addType := func(t string) {
+		if hasAny {
+			return
 		}
+		if t == "" || t == "any" {
+			hasAny = true
+			return
+		}
+		if members, ok := UnwrapUnion(t); ok {
+			for _, m := range members {
+				m = strings.TrimSpace(m)
+				if m == "" || m == "any" {
+					hasAny = true
+					return
+				}
+				if !seen[m] {
+					seen[m] = true
+					elemTypes = append(elemTypes, m)
+				}
+			}
+			return
+		}
+		if !seen[t] {
+			seen[t] = true
+			elemTypes = append(elemTypes, t)
+		}
+	}
+
+	for {
+		addType(p.parseExpr(0))
 		if !p.match(lexer.Comma) {
 			break
 		}
@@ -1059,10 +1076,13 @@ func (p *Parser) parseArray() string {
 	}
 	p.expect(lexer.RBracket, "expected ']'")
 
-	if !mixed && elemType != "" {
-		return "list<" + elemType + ">"
+	if hasAny || len(elemTypes) == 0 {
+		return "list"
 	}
-	return "list"
+	if len(elemTypes) == 1 {
+		return "list<" + elemTypes[0] + ">"
+	}
+	return "list<(" + strings.Join(elemTypes, " | ") + ")>"
 }
 
 func (p *Parser) parseThingLiteral() {
@@ -1228,4 +1248,46 @@ func closureReturnType(sig string) string {
 	ret = strings.TrimPrefix(ret, "(")
 	ret = strings.TrimSuffix(ret, ")")
 	return strings.TrimSpace(ret)
+}
+
+func narrowMethodReturn(recv, method string, args []CallArg) string {
+	base, gargs := SplitGeneric(recv)
+
+	switch {
+	case base == "dict" && len(gargs) == 2 && method == "vmap" && len(args) >= 1:
+		valType := "any"
+		if ret := closureReturnType(args[0].Type); ret != "" && ret != "any" {
+			valType = ret
+		}
+		return fmt.Sprintf("dict<%s:%s>", gargs[0], valType)
+
+	case base == "dict" && len(gargs) == 2 && method == "get":
+		return narrowWithAlt(gargs[1], args)
+
+	case (base == "list" || base == "set") && len(gargs) == 1 && method == "find":
+		return narrowWithAlt(gargs[0], args)
+	case base == "int" && method == "of_type" && len(args) >= 1 && args[0].Literal != "":
+		return args[0].Literal
+
+	case base == "list" && method == "map_type" && len(args) >= 1 && args[0].Literal != "":
+		return "list<" + args[0].Literal + ">"
+	}
+	return ""
+}
+
+func narrowWithAlt(elemType string, args []CallArg) string {
+	if len(args) == 1 {
+		return unionTwo(elemType, "nil")
+	}
+	if len(args) >= 2 && args[1].Type != "" && args[1].Type != "any" {
+		return unionTwo(elemType, args[1].Type)
+	}
+	return ""
+}
+
+func unionTwo(a, b string) string {
+	if a == b {
+		return a
+	}
+	return fmt.Sprintf("(%s | %s)", a, b)
 }

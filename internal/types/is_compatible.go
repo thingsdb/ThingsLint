@@ -13,7 +13,13 @@ func IsCompatible(got, expected string) bool {
 	if got == "" || expected == "" || got == "any" || expected == "any" {
 		return true
 	}
+
 	if got == expected {
+		return true
+	}
+
+	gotBase, _ := parser.SplitGeneric(got)
+	if gotBase == expected {
 		return true
 	}
 
