@@ -1,0 +1,2061 @@
+{
+  "builtins": {
+    "constants": {
+      "CHANGE": "int",
+      "CRITICAL": "int",
+      "DEBUG": "int",
+      "ERROR": "int",
+      "FULL": "int",
+      "GRANT": "int",
+      "HID": "int",
+      "IDX": "int",
+      "INFO": "int",
+      "INT_MAX": "int",
+      "INT_MIN": "int",
+      "JOIN": "int",
+      "MATH_E": "float",
+      "MATH_PI": "float",
+      "NO_IDS": "int",
+      "QUERY": "int",
+      "RUN": "int",
+      "USER": "int",
+      "WARNING": "int",
+      "WPO": "int"
+    },
+    "functions": {
+      "bool": {
+        "kind": "builtin_function",
+        "name": "bool",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "has_var": {
+        "kind": "builtin_function",
+        "name": "has_var",
+        "params": [
+          {
+            "name": "var",
+            "type": "str"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_array": {
+        "kind": "builtin_function",
+        "name": "is_array",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_ascii": {
+        "kind": "builtin_function",
+        "name": "is_ascii",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_bool": {
+        "kind": "builtin_function",
+        "name": "is_bool",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_bytes": {
+        "kind": "builtin_function",
+        "name": "is_bytes",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_closure": {
+        "kind": "builtin_function",
+        "name": "is_closure",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_datetime": {
+        "kind": "builtin_function",
+        "name": "is_datetime",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_email": {
+        "kind": "builtin_function",
+        "name": "is_email",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_enum": {
+        "kind": "builtin_function",
+        "name": "is_enum",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_err": {
+        "kind": "builtin_function",
+        "name": "is_err",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_float": {
+        "kind": "builtin_function",
+        "name": "is_float",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_future": {
+        "kind": "builtin_function",
+        "name": "is_future",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_inf": {
+        "kind": "builtin_function",
+        "name": "is_inf",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_int": {
+        "kind": "builtin_function",
+        "name": "is_int",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_list": {
+        "kind": "builtin_function",
+        "name": "is_list",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_module": {
+        "kind": "builtin_function",
+        "name": "is_module",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_mpdata": {
+        "kind": "builtin_function",
+        "name": "is_mpdata",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_nan": {
+        "kind": "builtin_function",
+        "name": "is_nan",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_nil": {
+        "kind": "builtin_function",
+        "name": "is_nil",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_raw": {
+        "kind": "builtin_function",
+        "name": "is_raw",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_regex": {
+        "kind": "builtin_function",
+        "name": "is_regex",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_room": {
+        "kind": "builtin_function",
+        "name": "is_room",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_set": {
+        "kind": "builtin_function",
+        "name": "is_set",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_str": {
+        "kind": "builtin_function",
+        "name": "is_str",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_task": {
+        "kind": "builtin_function",
+        "name": "is_task",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_tel": {
+        "kind": "builtin_function",
+        "name": "is_tel",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_template": {
+        "kind": "builtin_function",
+        "name": "is_template",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_thing": {
+        "kind": "builtin_function",
+        "name": "is_thing",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_time_zone": {
+        "kind": "builtin_function",
+        "name": "is_time_zone",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_timeval": {
+        "kind": "builtin_function",
+        "name": "is_timeval",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_tuple": {
+        "kind": "builtin_function",
+        "name": "is_tuple",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_url": {
+        "kind": "builtin_function",
+        "name": "is_url",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "is_utf8": {
+        "kind": "builtin_function",
+        "name": "is_utf8",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "str": {
+        "kind": "builtin_function",
+        "name": "str",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "any"
+          }
+        ],
+        "returns": "str",
+        "wse": false
+      },
+      "uuid": {
+        "kind": "builtin_function",
+        "name": "uuid",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(bytes | str)"
+          }
+        ],
+        "returns": "uuid",
+        "wse": false
+      }
+    },
+    "types": {
+      "anonymous": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "anonymous"
+      },
+      "bool": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "bool"
+      },
+      "bytes": {
+        "kind": "builtin_type",
+        "methods": {
+          "decrypt": {
+            "kind": "method",
+            "name": "decrypt",
+            "owner": "bytes",
+            "params": [
+              {
+                "name": "key",
+                "type": "(str | bytes)"
+              }
+            ],
+            "returns": "bytes",
+            "wse": false
+          },
+          "encrypt": {
+            "kind": "method",
+            "name": "encrypt",
+            "owner": "bytes",
+            "params": [
+              {
+                "name": "key",
+                "type": "(str | bytes)"
+              }
+            ],
+            "returns": "bytes",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "bytes",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          }
+        },
+        "name": "bytes"
+      },
+      "closure": {
+        "kind": "builtin_type",
+        "methods": {
+          "call": {
+            "kind": "method",
+            "name": "call",
+            "owner": "closure",
+            "params": [
+              {
+                "name": "arg",
+                "optional": true,
+                "type": "any",
+                "variadic": true
+              }
+            ],
+            "returns": "any",
+            "wse": false
+          },
+          "doc": {
+            "kind": "method",
+            "name": "doc",
+            "owner": "closure",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          }
+        },
+        "name": "closure"
+      },
+      "datetime": {
+        "kind": "builtin_type",
+        "methods": {
+          "extract": {
+            "kind": "method",
+            "name": "extract",
+            "owner": "datetime",
+            "params": [
+              {
+                "name": "key",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+            "wse": false
+          },
+          "format": {
+            "kind": "method",
+            "name": "format",
+            "owner": "datetime",
+            "params": [
+              {
+                "name": "fmt",
+                "type": "str"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          },
+          "move": {
+            "kind": "method",
+            "name": "move",
+            "owner": "datetime",
+            "params": [
+              {
+                "name": "unit",
+                "type": "str"
+              },
+              {
+                "name": "num",
+                "type": "int"
+              }
+            ],
+            "returns": "datetime",
+            "wse": false
+          },
+          "replace": {
+            "kind": "method",
+            "name": "replace",
+            "owner": "datetime",
+            "params": [
+              {
+                "name": "values",
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "datetime",
+            "wse": false
+          },
+          "to": {
+            "kind": "method",
+            "name": "to",
+            "owner": "datetime",
+            "params": [
+              {
+                "name": "zone",
+                "type": "str"
+              }
+            ],
+            "returns": "datetime",
+            "wse": false
+          },
+          "week": {
+            "kind": "method",
+            "name": "week",
+            "owner": "datetime",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "weekday": {
+            "kind": "method",
+            "name": "weekday",
+            "owner": "datetime",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "yday": {
+            "kind": "method",
+            "name": "yday",
+            "owner": "datetime",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "zone": {
+            "kind": "method",
+            "name": "zone",
+            "owner": "datetime",
+            "params": [],
+            "returns": "(str | nil)",
+            "wse": false
+          }
+        },
+        "name": "datetime"
+      },
+      "dict": {
+        "kind": "builtin_type",
+        "methods": {
+          "clear": {
+            "kind": "method",
+            "name": "clear",
+            "owner": "dict",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "dict<K:V>",
+            "wse": false
+          },
+          "del": {
+            "kind": "method",
+            "name": "del",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "key",
+                "type": "(int | str | uuid)"
+              }
+            ],
+            "returns": "V",
+            "wse": true
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "dict<K:V>",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "dict<K:V>",
+            "wse": false
+          },
+          "get": {
+            "kind": "method",
+            "name": "get",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "key",
+                "type": "(int | str | uuid)"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(V | any)",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "key",
+                "type": "(int | str | uuid)"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "keys": {
+            "kind": "method",
+            "name": "keys",
+            "owner": "dict",
+            "params": [],
+            "returns": "list<K>",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "dict",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "restriction": {
+            "kind": "method",
+            "name": "restriction",
+            "owner": "dict",
+            "params": [],
+            "returns": "[str, str]",
+            "wse": false
+          },
+          "set": {
+            "kind": "method",
+            "name": "set",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "key",
+                "type": "(int | str | uuid)"
+              },
+              {
+                "name": "value",
+                "type": "any"
+              }
+            ],
+            "returns": "V",
+            "wse": true
+          },
+          "values": {
+            "kind": "method",
+            "name": "values",
+            "owner": "dict",
+            "params": [],
+            "returns": "list<V>",
+            "wse": false
+          },
+          "vmap": {
+            "kind": "method",
+            "name": "vmap",
+            "owner": "dict",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "dict<K:any>",
+            "wse": false
+          }
+        },
+        "name": "dict"
+      },
+      "enum": {
+        "kind": "builtin_type",
+        "methods": {
+          "name": {
+            "kind": "method",
+            "name": "name",
+            "owner": "enum",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "value": {
+            "kind": "method",
+            "name": "value",
+            "owner": "enum",
+            "params": [],
+            "returns": "(int | float | str | bytes | thing | typed)",
+            "wse": false
+          }
+        },
+        "name": "enum"
+      },
+      "error": {
+        "kind": "builtin_type",
+        "methods": {
+          "code": {
+            "kind": "method",
+            "name": "code",
+            "owner": "error",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "msg": {
+            "kind": "method",
+            "name": "msg",
+            "owner": "error",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          }
+        },
+        "name": "error"
+      },
+      "float": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "float"
+      },
+      "future": {
+        "kind": "builtin_type",
+        "methods": {
+          "else": {
+            "kind": "method",
+            "name": "else",
+            "owner": "future",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "self",
+            "wse": false
+          },
+          "then": {
+            "kind": "method",
+            "name": "then",
+            "owner": "future",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "self",
+            "wse": false
+          }
+        },
+        "name": "future"
+      },
+      "int": {
+        "kind": "builtin_type",
+        "methods": {
+          "bit_count": {
+            "kind": "method",
+            "name": "bit_count",
+            "owner": "int",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "of_type": {
+            "kind": "method",
+            "name": "of_type",
+            "owner": "int",
+            "params": [
+              {
+                "name": "type",
+                "type": "str"
+              }
+            ],
+            "returns": "typed",
+            "wse": false
+          }
+        },
+        "name": "int"
+      },
+      "list": {
+        "kind": "builtin_type",
+        "methods": {
+          "choice": {
+            "kind": "method",
+            "name": "choice",
+            "owner": "list",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "clear": {
+            "kind": "method",
+            "name": "clear",
+            "owner": "list",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "list",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "count": {
+            "kind": "method",
+            "name": "count",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "int",
+            "wse": false
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "list",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "every": {
+            "kind": "method",
+            "name": "every",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "extend": {
+            "kind": "method",
+            "name": "extend",
+            "owner": "list",
+            "params": [
+              {
+                "name": "source",
+                "type": "(list<T> | tuple<T>)"
+              }
+            ],
+            "returns": "int",
+            "wse": true
+          },
+          "extend_unique": {
+            "kind": "method",
+            "name": "extend_unique",
+            "owner": "list",
+            "params": [
+              {
+                "name": "source",
+                "type": "(list<T> | tuple<T>)"
+              }
+            ],
+            "returns": "int",
+            "wse": true
+          },
+          "fill": {
+            "kind": "method",
+            "name": "fill",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "T"
+              }
+            ],
+            "returns": "self",
+            "wse": true
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "find": {
+            "kind": "method",
+            "name": "find",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "find_index": {
+            "kind": "method",
+            "name": "find_index",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "first": {
+            "kind": "method",
+            "name": "first",
+            "owner": "list",
+            "params": [
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "flat": {
+            "kind": "method",
+            "name": "flat",
+            "owner": "list",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "index_of": {
+            "kind": "method",
+            "name": "index_of",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "is_unique": {
+            "kind": "method",
+            "name": "is_unique",
+            "owner": "list",
+            "params": [],
+            "returns": "bool",
+            "wse": false
+          },
+          "join": {
+            "kind": "method",
+            "name": "join",
+            "owner": "list",
+            "params": [
+              {
+                "name": "separator",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          },
+          "last": {
+            "kind": "method",
+            "name": "last",
+            "owner": "list",
+            "params": [
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "list",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "map_id": {
+            "kind": "method",
+            "name": "map_id",
+            "owner": "list",
+            "params": [],
+            "returns": "list<int>",
+            "wse": false
+          },
+          "map_type": {
+            "kind": "method",
+            "name": "map_type",
+            "owner": "list",
+            "params": [
+              {
+                "name": "type",
+                "type": "str"
+              },
+              {
+                "name": "ignore_errors",
+                "optional": true,
+                "type": "bool"
+              }
+            ],
+            "returns": "list<typed>",
+            "wse": false
+          },
+          "map_wrap": {
+            "kind": "method",
+            "name": "map_wrap",
+            "owner": "list",
+            "params": [
+              {
+                "name": "type",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "wrap<T:typed>",
+            "wse": false
+          },
+          "max": {
+            "kind": "method",
+            "name": "max",
+            "owner": "list",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "min": {
+            "kind": "method",
+            "name": "min",
+            "owner": "list",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "pop": {
+            "kind": "method",
+            "name": "pop",
+            "owner": "list",
+            "params": [],
+            "returns": "T",
+            "wse": true
+          },
+          "push": {
+            "kind": "method",
+            "name": "push",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "T",
+                "variadic": true
+              }
+            ],
+            "returns": "int",
+            "wse": true
+          },
+          "reduce": {
+            "kind": "method",
+            "name": "reduce",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "initial",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": false
+          },
+          "remove": {
+            "kind": "method",
+            "name": "remove",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "limit",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": true
+          },
+          "restriction": {
+            "kind": "method",
+            "name": "restriction",
+            "owner": "list",
+            "params": [],
+            "returns": "(str | nil))",
+            "wse": false
+          },
+          "reverse": {
+            "kind": "method",
+            "name": "reverse",
+            "owner": "list",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "shift": {
+            "kind": "method",
+            "name": "shift",
+            "owner": "list",
+            "params": [],
+            "returns": "T",
+            "wse": true
+          },
+          "some": {
+            "kind": "method",
+            "name": "some",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "sort": {
+            "kind": "method",
+            "name": "sort",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback_or_reverse",
+                "optional": true,
+                "type": "(closure | bool)"
+              },
+              {
+                "name": "reverse",
+                "optional": true,
+                "type": "bool"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "splice": {
+            "kind": "method",
+            "name": "splice",
+            "owner": "list",
+            "params": [
+              {
+                "name": "start",
+                "type": "int"
+              },
+              {
+                "name": "delete",
+                "optional": true,
+                "type": "int"
+              },
+              {
+                "name": "item",
+                "optional": true,
+                "type": "T",
+                "variadic": true
+              }
+            ],
+            "returns": "list<T>",
+            "wse": true
+          },
+          "sum": {
+            "kind": "method",
+            "name": "sum",
+            "owner": "list",
+            "params": [
+              {
+                "name": "callback",
+                "optional": true,
+                "type": "closure"
+              }
+            ],
+            "returns": "(int | float)",
+            "wse": false
+          },
+          "unique": {
+            "kind": "method",
+            "name": "unique",
+            "owner": "list",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "unshift": {
+            "kind": "method",
+            "name": "unshift",
+            "owner": "list",
+            "params": [
+              {
+                "name": "item",
+                "type": "T",
+                "variadic": true
+              }
+            ],
+            "returns": "int",
+            "wse": true
+          }
+        },
+        "name": "list"
+      },
+      "mpdata": {
+        "kind": "builtin_type",
+        "methods": {
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "mpdata",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "load": {
+            "kind": "method",
+            "name": "load",
+            "owner": "mpdata",
+            "params": [],
+            "returns": "(nil | int | bool | float | str | thing | list)",
+            "wse": false
+          }
+        },
+        "name": "mpdata"
+      },
+      "nil": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "nil"
+      },
+      "regex": {
+        "kind": "builtin_type",
+        "methods": {
+          "match": {
+            "kind": "method",
+            "name": "match",
+            "owner": "regex",
+            "params": [
+              {
+                "name": "string",
+                "type": "str"
+              }
+            ],
+            "returns": "(list<str> | nil)",
+            "wse": false
+          },
+          "test": {
+            "kind": "method",
+            "name": "test",
+            "owner": "regex",
+            "params": [
+              {
+                "name": "string",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          }
+        },
+        "name": "regex"
+      },
+      "room": {
+        "kind": "builtin_type",
+        "methods": {
+          "emit": {
+            "kind": "method",
+            "name": "emit",
+            "owner": "room",
+            "params": [
+              {
+                "name": "event_or_deep",
+                "type": "(str | int)"
+              },
+              {
+                "name": "event_or_flags",
+                "optional": true,
+                "type": "(str | int)"
+              },
+              {
+                "name": "event_or_arg",
+                "optional": true,
+                "type": "(str | any)"
+              },
+              {
+                "name": "arg",
+                "optional": true,
+                "type": "any",
+                "variadic": true
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "id": {
+            "kind": "method",
+            "name": "id",
+            "owner": "room",
+            "params": [],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "name": {
+            "kind": "method",
+            "name": "name",
+            "owner": "room",
+            "params": [],
+            "returns": "(str | nil)",
+            "wse": false
+          },
+          "set_name": {
+            "kind": "method",
+            "name": "set_name",
+            "owner": "room",
+            "params": [
+              {
+                "name": "name_or_nil",
+                "type": "(str | nil)"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          }
+        },
+        "name": "room"
+      },
+      "set": {
+        "kind": "builtin_type",
+        "methods": {
+          "add": {
+            "kind": "method",
+            "name": "add",
+            "owner": "set",
+            "params": [
+              {
+                "name": "thing",
+                "type": "(thing | typed)",
+                "variadic": true
+              }
+            ],
+            "returns": "int",
+            "wse": true
+          },
+          "clear": {
+            "kind": "method",
+            "name": "clear",
+            "owner": "set",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "set",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "set<T>",
+            "wse": false
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "set",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "set<T>",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "every": {
+            "kind": "method",
+            "name": "every",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "set<T>",
+            "wse": false
+          },
+          "find": {
+            "kind": "method",
+            "name": "find",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "set",
+            "params": [
+              {
+                "name": "thing",
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "set",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "map_id": {
+            "kind": "method",
+            "name": "map_id",
+            "owner": "set",
+            "params": [],
+            "returns": "list<int>",
+            "wse": false
+          },
+          "map_wrap": {
+            "kind": "method",
+            "name": "map_wrap",
+            "owner": "set",
+            "params": [
+              {
+                "name": "type",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "wrap<T:typed>",
+            "wse": false
+          },
+          "one": {
+            "kind": "method",
+            "name": "one",
+            "owner": "set",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "reduce": {
+            "kind": "method",
+            "name": "reduce",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "initial",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": false
+          },
+          "remove": {
+            "kind": "method",
+            "name": "remove",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback_or_thing",
+                "type": "(closure | thing | typed)"
+              },
+              {
+                "name": "things",
+                "optional": true,
+                "type": "(T | thing | typed)",
+                "variadic": true
+              }
+            ],
+            "returns": "list<T>",
+            "wse": true
+          },
+          "restriction": {
+            "kind": "method",
+            "name": "restriction",
+            "owner": "set",
+            "params": [],
+            "returns": "(str | nil)",
+            "wse": false
+          },
+          "some": {
+            "kind": "method",
+            "name": "some",
+            "owner": "set",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          }
+        },
+        "name": "set"
+      },
+      "str": {
+        "kind": "builtin_type",
+        "methods": {
+          "contains": {
+            "kind": "method",
+            "name": "contains",
+            "owner": "str",
+            "params": [
+              {
+                "name": "search_string",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "ends_with": {
+            "kind": "method",
+            "name": "ends_with",
+            "owner": "str",
+            "params": [
+              {
+                "name": "search_string",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "str",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "lower": {
+            "kind": "method",
+            "name": "lower",
+            "owner": "str",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "replace": {
+            "kind": "method",
+            "name": "replace",
+            "owner": "str",
+            "params": [
+              {
+                "name": "pattern",
+                "type": "(str | regex)"
+              },
+              {
+                "name": "replacement",
+                "type": "(str | closure)"
+              },
+              {
+                "name": "limit",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          },
+          "split": {
+            "kind": "method",
+            "name": "split",
+            "owner": "str",
+            "params": [
+              {
+                "name": "separator_or_limit",
+                "optional": true,
+                "type": "(str | regex | int)"
+              },
+              {
+                "name": "limit",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<str>",
+            "wse": false
+          },
+          "starts_with": {
+            "kind": "method",
+            "name": "starts_with",
+            "owner": "str",
+            "params": [
+              {
+                "name": "search_string",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "trim": {
+            "kind": "method",
+            "name": "trim",
+            "owner": "str",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "trim_left": {
+            "kind": "method",
+            "name": "trim_left",
+            "owner": "str",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "trim_right": {
+            "kind": "method",
+            "name": "trim_right",
+            "owner": "str",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "upper": {
+            "kind": "method",
+            "name": "upper",
+            "owner": "str",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          }
+        },
+        "name": "str"
+      },
+      "task": {
+        "kind": "builtin_type",
+        "methods": {
+          "again_at": {
+            "kind": "method",
+            "name": "again_at",
+            "owner": "task",
+            "params": [
+              {
+                "name": "start",
+                "type": "(datetime | timeval)"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          },
+          "again_in": {
+            "kind": "method",
+            "name": "again_in",
+            "owner": "task",
+            "params": [
+              {
+                "name": "unit",
+                "type": "str"
+              },
+              {
+                "name": "num",
+                "type": "int"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          }
+        },
+        "name": "task"
+      },
+      "template": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "template"
+      },
+      "thing": {
+        "kind": "builtin_type",
+        "methods": {
+          "assign": {
+            "kind": "method",
+            "name": "assign",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "source",
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "self",
+            "wse": true
+          }
+        },
+        "name": "thing"
+      },
+      "timeval": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "timeval"
+      },
+      "tuple": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "tuple"
+      },
+      "typed": {
+        "kind": "builtin_type",
+        "methods": {
+          "assign": {
+            "kind": "method",
+            "name": "assign",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "source",
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "self",
+            "wse": true
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "typed",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          }
+        },
+        "name": "typed"
+      },
+      "uuid": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "uuid"
+      },
+      "wrap": {
+        "kind": "builtin_type",
+        "methods": {},
+        "name": "wrap"
+      }
+    }
+  },
+  "scope": "@collection:stuff",
+  "version": "1.16.0-alpha0+debug"
+}

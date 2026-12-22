@@ -119,8 +119,7 @@ func (p *Parser) parsePrimary() string {
 		if p.peekNext().Kind == lexer.RBrace ||
 			((p.peekNext().Kind == lexer.Ident || p.peekNext().Kind == lexer.String) &&
 				p.peekAt(2).Kind == lexer.Colon) {
-			p.parseThingLiteral()
-			return "thing"
+			return p.parseThingLiteral()
 		}
 		return p.parseBlock()
 	case lexer.LBracket:
@@ -430,14 +429,21 @@ func (p *Parser) parseArray() string {
 	return "list<(" + strings.Join(elemTypes, " | ") + ")>"
 }
 
-func (p *Parser) parseThingLiteral() {
+func (p *Parser) parseThingLiteral() string {
 	p.advance() // '{' or '&{'
+	var fields []string
 	if p.peek().Kind != lexer.RBrace {
 		for {
-			p.expect(lexer.Ident, "expected key name")
+			keyTok, _ := p.expect(lexer.Ident, "expected key name")
 			p.expect(lexer.Colon, "expected ':' after key name")
+			valType := "any"
 			if p.peek().Kind != lexer.Comma {
-				p.parseStatement()
+				if t := p.parseStatement(); t != "" {
+					valType = t
+				}
+			}
+			if keyTok.Literal != "" {
+				fields = append(fields, keyTok.Literal+": "+valType)
 			}
 			if !p.match(lexer.Comma) {
 				break
@@ -448,6 +454,10 @@ func (p *Parser) parseThingLiteral() {
 		}
 	}
 	p.expect(lexer.RBrace, "expected '}'")
+	if len(fields) == 0 {
+		return "thing"
+	}
+	return "{" + strings.Join(fields, ", ") + "}"
 }
 
 func (p *Parser) parseThingOrEnum() []TypeInstKey {

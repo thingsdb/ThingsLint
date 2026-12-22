@@ -10,56 +10,8 @@ import (
 
 func testInterfaces() *schema.Interfaces {
 	return &schema.Interfaces{
-		Builtins: &schema.Builtins{
-			Functions: map[string]*schema.Callable{
-				"has_var": {
-					Name:    "has_var",
-					Params:  []schema.Param{{Name: "var", Type: "str"}},
-					Returns: "bool",
-					WSE:     false,
-				},
-				"wse": {
-					Name:    "wse",
-					Params:  []schema.Param{{Name: "code", Type: "any"}},
-					Returns: "nil",
-					WSE:     true,
-				},
-			},
-			Types: map[string]*schema.BuiltinType{
-				"str": {
-					Methods: map[string]*schema.Callable{
-						"upper": {Name: "upper", Returns: "str"},
-					},
-				},
-			},
-		},
-		Procedures: map[string]*schema.Callable{
-			"read_only": {
-				Name:    "read_only",
-				Returns: "str",
-				WSE:     false,
-			},
-			"set_env": {
-				Name:    "set_env",
-				Params:  []schema.Param{{Name: "key", Type: "str"}},
-				Returns: "nil",
-				WSE:     true,
-			},
-		},
-		Types: map[string]*schema.TypeDef{
-			"User": {
-				Fields: map[string]string{
-					"name": "str",
-				},
-				Methods: map[string]*schema.Callable{
-					"get_name": {
-						Name:    "get_name",
-						Returns: "str",
-						WSE:     false,
-					},
-				},
-			},
-		},
+		Builtins: loadTestBuiltins(),
+		// ... existing Root, Types, Enums, etc.
 	}
 }
 
@@ -200,6 +152,23 @@ func TestCheckAll_TypeAndEnumLiteralValidation(t *testing.T) {
 
 func TestCheckAll_WrapTarget(t *testing.T) {
 	ifaces := testInterfaces()
+	if ifaces.Builtins == nil {
+		ifaces.Builtins = &schema.Builtins{}
+	}
+	if ifaces.Builtins.Types == nil {
+		ifaces.Builtins.Types = make(map[string]*schema.BuiltinType)
+	}
+	if ifaces.Builtins.Types["typed"] == nil {
+		ifaces.Builtins.Types["typed"] = &schema.BuiltinType{
+			Methods: make(map[string]*schema.Callable),
+		}
+	}
+	ifaces.Builtins.Types["typed"].Methods["wrap"] = &schema.Callable{
+		Name:    "wrap",
+		Returns: "thing",
+		Params:  []schema.Param{{Name: "type", Type: "str"}},
+	}
+
 	ifaces.WPOTypes = map[string]*schema.TypeDef{
 		"UserPublic": {
 			Fields: map[string]string{"name": "str"},
@@ -2954,7 +2923,7 @@ func TestCheckAll_TypeGuardNarrowing(t *testing.T) {
 					Returns: "bool",
 					Params:  []schema.Param{{Name: "value", Type: "any"}},
 				},
-				"is_error": {
+				"is_err": {
 					Returns: "bool",
 					Params:  []schema.Param{{Name: "value", Type: "any"}},
 				},
@@ -3031,19 +3000,19 @@ func TestCheckAll_TypeGuardNarrowing(t *testing.T) {
 			wantMsg:  "`+` not supported between `str` and `int`",
 		},
 		{
-			name: "if (!is_error(x)) narrows (User | error) to User",
+			name: "if (!is_err(x)) narrows (User | error) to User",
 			code: `|| {
 				u = .user_or_err;
-				if (!is_error(u)) {
+				if (!is_err(u)) {
 					u.name + '!';
 				};
 			}`,
 		},
 		{
-			name: "if (!is_error(x)) catches unknown property on narrowed User",
+			name: "if (!is_err(x)) catches unknown property on narrowed User",
 			code: `|| {
 				u = .user_or_err;
-				if (!is_error(u)) {
+				if (!is_err(u)) {
 					u.nmae;
 				};
 			}`,
@@ -3318,6 +3287,917 @@ func TestCheckAll_SortRules(t *testing.T) {
 		{
 			name: "custom type sort method is untouched",
 			code: `|| { .store.sort(true, false); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_RoomEmitRules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"room": {
+					Methods: map[string]*schema.Callable{
+						"emit": {
+							Name:    "emit",
+							Returns: "nil",
+							Params: []schema.Param{
+								{Name: "event_or_deep", Type: "(str | int)"},
+								{Name: "event_or_flags", Type: "(str | int)", Optional: true},
+								{Name: "event_or_arg", Type: "(str | any)", Optional: true},
+								{Name: "arg", Type: "any", Optional: true, Variadic: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"ch":     "room",
+					"custom": "CustomRoom",
+				},
+			},
+			"CustomRoom": {
+				Methods: map[string]*schema.Callable{
+					"emit": {
+						Name:    "emit",
+						Returns: "nil",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomRoom"},
+							{Name: "code", Type: "int"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "event only is valid",
+			code: `|| { .ch.emit('my-event'); }`,
+		},
+		{
+			name: "event with extra args is valid",
+			code: `|| { .ch.emit('my-event', 1, 'ok', true); }`,
+		},
+		{
+			name: "deep and event is valid",
+			code: `|| { .ch.emit(2, 'my-event'); }`,
+		},
+		{
+			name: "deep, event, and extra args is valid",
+			code: `|| { .ch.emit(2, 'my-event', 42, 'data'); }`,
+		},
+		{
+			name: "deep, flags, and event is valid",
+			code: `|| { .ch.emit(2, 1, 'my-event'); }`,
+		},
+		{
+			name: "deep, flags, event, and extra args is valid",
+			code: `|| { .ch.emit(2, 1, 'my-event', 'payload'); }`,
+		},
+		{
+			name:     "deep without event is rejected",
+			code:     `|| { .ch.emit(2); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'emit' with a 'deep' argument requires an event name",
+		},
+		{
+			name:     "deep and flags without event is rejected",
+			code:     `|| { .ch.emit(2, 1); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'emit' with 'deep' and 'flags' arguments requires an event name",
+		},
+		{
+			name:     "deep, flags, and non-str event is rejected",
+			code:     `|| { .ch.emit(2, 1, 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'emit' argument 3 (event): expected str, got int",
+		},
+		{
+			name:     "deep followed by bool is rejected",
+			code:     `|| { .ch.emit(2, true); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'emit' argument 2 (event_or_flags): expected (str | int), got bool",
+		},
+		{
+			name: "custom type emit method is untouched",
+			code: `|| { .custom.emit(2); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_StrReplaceRules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"replace": {
+							Name:    "replace",
+							Returns: "str",
+							Params: []schema.Param{
+								{Name: "pattern", Type: "(str | regex)"},
+								{Name: "replacement", Type: "(str | closure)"},
+								{Name: "limit", Type: "int", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"s":      "str",
+					"custom": "CustomStr",
+				},
+			},
+			"CustomStr": {
+				Methods: map[string]*schema.Callable{
+					"replace": {
+						Name:    "replace",
+						Returns: "str",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomStr"},
+							{Name: "pattern", Type: "str"},
+							{Name: "fn", Type: "closure"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "str pattern with str replacement is valid",
+			code: `|| { .s.replace('blue', 'black'); }`,
+		},
+		{
+			name: "str pattern with positive limit is valid",
+			code: `|| { .s.replace('white', 'black', 1); }`,
+		},
+		{
+			name: "str pattern with negative limit is valid",
+			code: `|| { .s.replace('red', 'black', -1); }`,
+		},
+		{
+			name: "closure returning str is valid",
+			code: `|| { .s.replace('a', || 'b'); }`,
+		},
+		{
+			name: "closure with explicit str return hint is valid",
+			code: `|| { .s.replace('a', |start, end| -> (str) { 'b' }); }`,
+		},
+		{
+			name:     "closure returning int is rejected",
+			code:     `|| { .s.replace('a', || 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'replace' replacement closure must return str, got int",
+		},
+		{
+			name:     "closure returning bool with params is rejected",
+			code:     `|| { .s.replace('a', |start, end| true); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'replace' replacement closure must return str, got bool",
+		},
+		{
+			name:     "closure with explicit non-str return hint is rejected",
+			code:     `|| { .s.replace('a', || -> (int) { 42 }); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'replace' replacement closure must return str, got int",
+		},
+		{
+			name: "custom type replace method is untouched",
+			code: `|| { .custom.replace('a', || 123); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_StrSplitRules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"str": {
+					Methods: map[string]*schema.Callable{
+						"split": {
+							Name:    "split",
+							Returns: "list<str>",
+							Params: []schema.Param{
+								{Name: "separator_or_limit", Type: "(str | regex | int)", Optional: true},
+								{Name: "limit", Type: "int", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"s":      "str",
+					"custom": "CustomStr",
+				},
+			},
+			"CustomStr": {
+				Methods: map[string]*schema.Callable{
+					"split": {
+						Name:    "split",
+						Returns: "list<str>",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomStr"},
+							{Name: "start", Type: "int"},
+							{Name: "end", Type: "int"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "no arguments is valid",
+			code: `|| { .s.split(); }`,
+		},
+		{
+			name: "positive limit only is valid",
+			code: `|| { .s.split(1); }`,
+		},
+		{
+			name: "negative limit only is valid",
+			code: `|| { .s.split(-1); }`,
+		},
+		{
+			name: "str separator only is valid",
+			code: `|| { .s.split(','); }`,
+		},
+		{
+			name: "str separator with limit is valid",
+			code: `|| { .s.split(',', 2); }`,
+		},
+		{
+			name: "str separator with negative limit is valid",
+			code: `|| { .s.split(',', -1); }`,
+		},
+		{
+			name:     "int limit followed by second argument is rejected",
+			code:     `|| { .s.split(1, 2); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'split' cannot take a second argument when the first argument is a limit (int)",
+		},
+		{
+			name:     "negative int limit followed by second argument is rejected",
+			code:     `|| { .s.split(-1, 2); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'split' cannot take a second argument when the first argument is a limit (int)",
+		},
+		{
+			name: "custom type split method is untouched",
+			code: `|| { .custom.split(1, 2); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TimeUnitRules(t *testing.T) {
+	moveParams := []schema.Param{
+		{Name: "unit", Type: "str"},
+		{Name: "num", Type: "int"},
+	}
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"datetime": {
+					Methods: map[string]*schema.Callable{
+						"move": {Name: "move", Returns: "datetime", Params: moveParams},
+					},
+				},
+				"timeval": {
+					Methods: map[string]*schema.Callable{
+						"move": {Name: "move", Returns: "timeval", Params: moveParams},
+					},
+				},
+				"task": {
+					Methods: map[string]*schema.Callable{
+						"again_in": {Name: "again_in", Returns: "nil", Params: moveParams},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"dt":     "datetime",
+					"tv":     "timeval",
+					"tk":     "task",
+					"unit":   "str",
+					"custom": "CustomMover",
+				},
+			},
+			"CustomMover": {
+				Methods: map[string]*schema.Callable{
+					"move": {
+						Name:    "move",
+						Returns: "nil",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomMover"},
+							{Name: "dir", Type: "str"},
+							{Name: "n", Type: "int"},
+						},
+					},
+					"again_in": {
+						Name:    "again_in",
+						Returns: "nil",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomMover"},
+							{Name: "label", Type: "str"},
+							{Name: "n", Type: "int"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// Valid units
+		{name: "datetime.move years", code: `|| { .dt.move('years', 1); }`},
+		{name: "datetime.move months", code: `|| { .dt.move('months', 2); }`},
+		{name: "datetime.move weeks", code: `|| { .dt.move('weeks', -1); }`},
+		{name: "timeval.move days", code: `|| { .tv.move('days', 3); }`},
+		{name: "timeval.move hours", code: `|| { .tv.move('hours', 4); }`},
+		{name: "task.again_in minutes", code: `|| { .tk.again_in('minutes', 5); }`},
+		{name: "task.again_in seconds", code: `|| { .tk.again_in('seconds', 10); }`},
+
+		// Dynamic variable (not a literal) is skipped
+		{name: "datetime.move dynamic unit is valid", code: `|| { .dt.move(.unit, 1); }`},
+		{name: "timeval.move dynamic unit is valid", code: `|| { .tv.move(.unit, 1); }`},
+		{name: "task.again_in dynamic unit is valid", code: `|| { .tk.again_in(.unit, 1); }`},
+
+		// Invalid / wrong casing / singular literals
+		{
+			name:     "datetime.move singular unit is rejected",
+			code:     `|| { .dt.move('day', 1); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'move' invalid unit 'day'",
+		},
+		{
+			name:     "timeval.move uppercase unit is rejected",
+			code:     `|| { .tv.move('Days', 1); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'move' invalid unit 'Days'",
+		},
+		{
+			name:     "task.again_in unknown unit is rejected",
+			code:     `|| { .tk.again_in('millis', 500); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'again_in' invalid unit 'millis'",
+		},
+
+		// Custom type methods are untouched
+		{name: "custom type move method is untouched", code: `|| { .custom.move('left', 1); }`},
+		{name: "custom type again_in method is untouched", code: `|| { .custom.again_in('later', 1); }`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_DateTimeReplaceRules(t *testing.T) {
+	replaceParams := []schema.Param{
+		{Name: "values", Type: "thing"},
+	}
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"datetime": {
+					Methods: map[string]*schema.Callable{
+						"replace": {Name: "replace", Returns: "datetime", Params: replaceParams},
+					},
+				},
+				"timeval": {
+					Methods: map[string]*schema.Callable{
+						"replace": {Name: "replace", Returns: "timeval", Params: replaceParams},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"dt":     "datetime",
+					"tv":     "timeval",
+					"opts":   "thing",
+					"custom": "CustomDate",
+				},
+			},
+			"CustomDate": {
+				Methods: map[string]*schema.Callable{
+					"replace": {
+						Name:    "replace",
+						Returns: "nil",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomDate"},
+							{Name: "values", Type: "thing"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// Valid inline thing literals
+		{
+			name: "datetime.replace all valid fields",
+			code: `|| { .dt.replace({year: 2026, month: 12, day: 22, hour: 10, minute: 30, second: 0}); }`,
+		},
+		{
+			name: "timeval.replace subset of valid fields",
+			code: `|| { .tv.replace({minute: 0, second: 0}); }`,
+		},
+		{
+			name: "datetime.replace empty thing is valid",
+			code: `|| { .dt.replace({}); }`,
+		},
+
+		// Dynamic variable (not an inline thing literal) is skipped
+		{
+			name: "datetime.replace dynamic variable is valid",
+			code: `|| { .dt.replace(.opts); }`,
+		},
+		{
+			name: "timeval.replace dynamic variable is valid",
+			code: `|| { .tv.replace(.opts); }`,
+		},
+
+		// Unknown / typo fields
+		{
+			name:     "datetime.replace typo field is rejected",
+			code:     `|| { .dt.replace({minute: 0, seond: 0}); }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "'replace' unknown field 'seond' on datetime",
+		},
+		{
+			name:     "timeval.replace unsupported field is rejected",
+			code:     `|| { .tv.replace({year: 2025, msec: 0}); }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "'replace' unknown field 'msec' on timeval",
+		},
+
+		// Custom type method is untouched
+		{
+			name: "custom type replace method is untouched",
+			code: `|| { .custom.replace({seond: 0}); }`,
+		},
+
+		// Values must be type int
+		{
+			name:     "datetime.replace non-int field value is rejected",
+			code:     `|| { .dt.replace({minute: '0'}); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'replace' field 'minute' on datetime: expected int, got str",
+		},
+		{
+			name:     "timeval.replace bool field value is rejected",
+			code:     `|| { .tv.replace({year: true}); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'replace' field 'year' on timeval: expected int, got bool",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_BuiltinConstants(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Constants: map[string]string{
+				"NO_IDS":  "int",
+				"MATH_PI": "float",
+			},
+			Types: map[string]*schema.BuiltinType{
+				"room": {
+					Methods: map[string]*schema.Callable{
+						"emit": {
+							Name:    "emit",
+							Returns: "nil",
+							Params: []schema.Param{
+								{Name: "arg1", Type: "(str | int)", Optional: true},
+								{Name: "arg2", Type: "any", Optional: true},
+								{Name: "arg3", Type: "any", Optional: true, Variadic: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"r": "room",
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		vars     map[string]any
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "NO_IDS constant is known int in room.emit",
+			code: `|| { .r.emit(1, NO_IDS, 'ev'); }`,
+		},
+		{
+			name: "MATH_PI constant is known float in arithmetic",
+			code: `|| { MATH_PI * 2; }`,
+		},
+		{
+			name:     "MATH_PI constant rejected in int-only position",
+			code:     `|| { .r.emit(1, MATH_PI, 'ev'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'emit' argument 2 (event_or_flags): expected (str | int), got float",
+		},
+		{
+			name: "src.Vars overrides built-in constant",
+			code: `|| { .r.emit(1, NO_IDS, 'ev'); }`,
+			vars: map[string]any{
+				"NO_IDS": "my_event",
+			},
+		},
+		{
+			name:     "unknown constant still reports unknown-var",
+			code:     `|| { DOES_NOT_EXIST; }`,
+			wantCode: CodeUnknownVar,
+			wantMsg:  "variable `DOES_NOT_EXIST` is undefined",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code, Vars: tc.vars},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TaskClosureMethod(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"task": {
+					Methods: map[string]*schema.Callable{
+						"closure": {Name: "closure", Returns: "closure"},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"tk": "task",
+				},
+			},
+		},
+	}
+
+	diags := CheckAll(ifaces, []schema.Source{
+		{Name: "type:Root.test", Code: `|| { c = .tk.closure(); c(); }`},
+	})
+	if len(diags) != 0 {
+		t.Fatalf("expected no diagnostics, got %+v", diags)
+	}
+}
+
+func TestCheckAll_ThingSearchRules(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: &schema.Builtins{
+			Types: map[string]*schema.BuiltinType{
+				"thing": {
+					Methods: map[string]*schema.Callable{
+						"search": {
+							Name:    "search",
+							Returns: "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
+							Params: []schema.Param{
+								{Name: "needle", Type: "(thing | typed)"},
+								{Name: "options", Type: "thing", Optional: true},
+							},
+						},
+					},
+				},
+				"typed": {
+					Methods: map[string]*schema.Callable{
+						"search": {
+							Name:    "search",
+							Returns: "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
+							Params: []schema.Param{
+								{Name: "needle", Type: "(thing | typed)"},
+								{Name: "options", Type: "thing", Optional: true},
+							},
+						},
+					},
+				},
+			},
+		},
+		Root: &schema.Root{
+			Kind: "type",
+			Name: "Root",
+		},
+		Types: map[string]*schema.TypeDef{
+			"Root": {
+				Fields: map[string]string{
+					"t":      "thing",
+					"u":      "User",
+					"needle": "thing",
+					"opts":   "thing",
+					"custom": "CustomSearchable",
+				},
+			},
+			"User": {
+				Fields: map[string]string{
+					"name": "str",
+				},
+			},
+			"CustomSearchable": {
+				Methods: map[string]*schema.Callable{
+					"search": {
+						Name:    "search",
+						Returns: "nil",
+						Params: []schema.Param{
+							{Name: "self", Type: "CustomSearchable"},
+							{Name: "needle", Type: "thing"},
+							{Name: "options", Type: "thing", Optional: true},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// Omitted and valid options
+		{
+			name: "thing.search omitted options is valid",
+			code: `|| { .t.search(.needle); }`,
+		},
+		{
+			name: "thing.search empty options is valid",
+			code: `|| { .t.search(.needle, {}); }`,
+		},
+		{
+			name: "thing.search partial options (deep only) is valid",
+			code: `|| { .t.search(.needle, {deep: 5}); }`,
+		},
+		{
+			name: "thing.search partial options (limit only) is valid",
+			code: `|| { .t.search(.needle, {limit: 10}); }`,
+		},
+		{
+			name: "thing.search both options is valid",
+			code: `|| { .t.search(.needle, {deep: 5, limit: 10}); }`,
+		},
+		{
+			name: "thing.search dynamic options variable is skipped",
+			code: `|| { .t.search(.needle, .opts); }`,
+		},
+
+		// Custom type without its own search method (inherits thing.search)
+		{
+			name: "User.search valid partial options",
+			code: `|| { .u.search(.needle, {deep: 5}); }`,
+		},
+		{
+			name:     "User.search unknown option key is rejected",
+			code:     `|| { .u.search(.needle, {depth: 5}); }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "'search' unknown option 'depth'",
+		},
+		{
+			name:     "User.search non-int limit value is rejected",
+			code:     `|| { .u.search(.needle, {limit: '10'}); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'search' option 'limit'",
+		},
+
+		// Unknown option keys
+		{
+			name:     "thing.search unknown option key is rejected",
+			code:     `|| { .t.search(.needle, {depth: 5}); }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "'search' unknown option 'depth' on thing",
+		},
+
+		// Non-int option values
+		{
+			name:     "thing.search non-int deep value is rejected",
+			code:     `|| { .t.search(.needle, {deep: '5'}); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'search' option 'deep' on thing: expected int, got str",
+		},
+		{
+			name:     "thing.search bool limit value is rejected",
+			code:     `|| { .t.search(.needle, {limit: true}); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'search' option 'limit' on thing: expected int, got bool",
+		},
+
+		// Custom type with its own search method is untouched
+		{
+			name: "custom type search method is untouched",
+			code: `|| { .custom.search(.needle, {depth: 'any'}); }`,
 		},
 	}
 

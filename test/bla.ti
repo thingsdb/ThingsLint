@@ -1,6 +1,2 @@
-|| -> (int) {
-    if (false) {
-        return 0;
-    };
-    42;
-};
+name = 'Iris';
+`Hello {name.upper()}`;

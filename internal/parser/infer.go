@@ -145,8 +145,8 @@ func narrowMethodReturn(recv, method string, args []CallArg) string {
 	case base == "int" && method == "of_type" && len(args) >= 1 && args[0].Literal != "":
 		return args[0].Literal
 
-	case base == "list" && method == "map_type" && len(args) >= 1 && args[0].Literal != "":
-		return "list<" + args[0].Literal + ">"
+	case (base == "list" || base == "tuple") && method == "map_type" && len(args) >= 1 && args[0].Literal != "":
+		return "list<" + args[0].Literal + ">" // tuple also return a list
 
 	case (base == "list" || base == "tuple") && method == "reduce":
 		if len(args) >= 2 && args[1].Type != "" && args[1].Type != "any" {
@@ -182,7 +182,14 @@ func closureParamDefaults(recv, method string) []string {
 	switch base {
 	case "list", "tuple", "set":
 		switch method {
+		case "sum":
+			if base == "set" {
+				return nil
+			}
 		case "sort":
+			if base == "set" {
+				return nil
+			}
 			elem, _, ok := IterTypes(recv)
 			if !ok {
 				return nil
@@ -356,4 +363,32 @@ func indexElemType(recv string, idx int) string {
 		}
 	}
 	return ""
+}
+
+func unwrapSingleType(t string) string {
+	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
+		return t
+	}
+	inner := t[1 : len(t)-1]
+	// Only unwrap if there's no top-level '|' (and no mismatched parens)
+	depth := 0
+	for _, r := range inner {
+		switch r {
+		case '(', '<':
+			depth++
+		case ')', '>':
+			depth--
+			if depth < 0 {
+				return t
+			}
+		case '|':
+			if depth == 0 {
+				return t
+			}
+		}
+	}
+	if depth != 0 {
+		return t
+	}
+	return strings.TrimSpace(inner)
 }

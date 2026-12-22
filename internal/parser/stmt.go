@@ -293,6 +293,7 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, strin
 	if closureRet == "" {
 		closureRet = bodyType
 	}
+	closureRet = unwrapSingleType(closureRet)
 	return fmt.Sprintf("closure(%s)->%s", strings.Join(paramTypes, ","), ret), len(paramTypes), closureRet
 }
 

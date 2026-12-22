@@ -286,7 +286,6 @@ var typeGuardMap = map[string]typeGuard{
 	"is_datetime": {types: []string{"datetime"}, exactMatch: true},
 	"is_enum":     {types: []string{"enum"}, exactMatch: true},
 	"is_err":      {types: []string{"error"}, exactMatch: true},
-	"is_error":    {types: []string{"error"}, exactMatch: true}, // alias if used
 	"is_float":    {types: []string{"float"}, exactMatch: true},
 	"is_future":   {types: []string{"future"}, exactMatch: true},
 	"is_int":      {types: []string{"int"}, exactMatch: true},

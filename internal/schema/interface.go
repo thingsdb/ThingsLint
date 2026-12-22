@@ -46,6 +46,7 @@ type ModuleDef struct {
 type Builtins struct {
 	Types     map[string]*BuiltinType `msgpack:"types"`
 	Functions map[string]*Callable    `msgpack:"functions"`
+	Constants map[string]string       `msgpack:"constants"`
 }
 
 type BuiltinType struct {
