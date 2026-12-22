@@ -194,25 +194,21 @@ func isBuiltinCollectionMutator(call parser.Call) bool {
 	return base == "list" || base == "set" || base == "dict"
 }
 
-// specializeElemType narrows "any" to the receiver's element type for
-// built-in methods that must match a restricted collection's type (e.g. list<User>.push).
 func specializeElemType(recv, method, expected string) string {
-	if expected != "any" {
-		return expected
-	}
 	base, genArgs := parser.SplitGeneric(recv)
 	if len(genArgs) != 1 {
 		return expected
 	}
 	switch base {
 	case "list":
-		switch method {
-		case "push", "unshift":
-			return genArgs[0]
+		if expected == "any" {
+			switch method {
+			case "push", "unshift":
+				return genArgs[0]
+			}
 		}
 	case "set":
-		switch method {
-		case "add":
+		if method == "add" && (expected == "any" || expected == "(thing | typed)") {
 			return genArgs[0]
 		}
 	}

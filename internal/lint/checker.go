@@ -374,6 +374,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				if arg.Type == "" {
 					continue
 				}
+				// checkThingSearch validates partial options, unknown keys, and value types.
+				if call.IsMethod && isBuiltin && call.Name == "search" && i == 1 && strings.HasPrefix(arg.Type, "{") {
+					continue
+				}
 				paramIdx := i
 				if paramIdx >= len(params) {
 					paramIdx = len(params) - 1 // clamp to the variadic param

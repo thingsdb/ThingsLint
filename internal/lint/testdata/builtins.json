@@ -36,6 +36,18 @@
         "returns": "bool",
         "wse": false
       },
+      "future": {
+        "kind": "builtin_function",
+        "name": "future",
+        "params": [
+          {
+            "name": "request_or_callback",
+            "type": "(thing | typed | nil | closure)"
+          }
+        ],
+        "returns": "future",
+        "wse": false
+      },
       "has_var": {
         "kind": "builtin_function",
         "name": "has_var",
@@ -457,6 +469,19 @@
         ],
         "returns": "uuid",
         "wse": false
+      },
+      "wse": {
+        "kind": "builtin_function",
+        "name": "wse",
+        "params": [
+          {
+            "name": "statement",
+            "optional": true,
+            "type": "any"
+          }
+        ],
+        "returns": "any",
+        "wse": true
       }
     },
     "types": {
@@ -1259,7 +1284,7 @@
                 "type": "str"
               }
             ],
-            "returns": "wrap<T:typed>",
+            "returns": "list<wrap<T:typed>>",
             "wse": false
           },
           "max": {
@@ -1741,7 +1766,7 @@
                 "type": "str"
               }
             ],
-            "returns": "wrap<T:typed>",
+            "returns": "list<wrap<T:typed>>",
             "wse": false
           },
           "one": {
@@ -1979,13 +2004,139 @@
             ],
             "returns": "nil",
             "wse": true
+          },
+          "args": {
+            "kind": "method",
+            "name": "args",
+            "owner": "task",
+            "params": [],
+            "returns": "list",
+            "wse": false
+          },
+          "at": {
+            "kind": "method",
+            "name": "at",
+            "owner": "task",
+            "params": [],
+            "returns": "(datetime | nil)",
+            "wse": false
+          },
+          "cancel": {
+            "kind": "method",
+            "name": "cancel",
+            "owner": "task",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "closure": {
+            "kind": "method",
+            "name": "closure",
+            "owner": "task",
+            "params": [],
+            "returns": "closure",
+            "wse": false
+          },
+          "del": {
+            "kind": "method",
+            "name": "del",
+            "owner": "task",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "err": {
+            "kind": "method",
+            "name": "err",
+            "owner": "task",
+            "params": [],
+            "returns": "(error | nil)",
+            "wse": false
+          },
+          "id": {
+            "kind": "method",
+            "name": "id",
+            "owner": "task",
+            "params": [],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "owner": {
+            "kind": "method",
+            "name": "owner",
+            "owner": "task",
+            "params": [],
+            "returns": "str",
+            "wse": false
+          },
+          "set_args": {
+            "kind": "method",
+            "name": "set_args",
+            "owner": "task",
+            "params": [
+              {
+                "name": "args",
+                "type": "list"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          },
+          "set_closure": {
+            "kind": "method",
+            "name": "set_closure",
+            "owner": "task",
+            "params": [
+              {
+                "name": "closure",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          },
+          "set_owner": {
+            "kind": "method",
+            "name": "set_owner",
+            "owner": "task",
+            "params": [
+              {
+                "name": "name",
+                "type": "str"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
           }
         },
         "name": "task"
       },
       "template": {
         "kind": "builtin_type",
-        "methods": {},
+        "methods": {
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "template",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "render": {
+            "kind": "method",
+            "name": "render",
+            "owner": "template",
+            "params": [
+              {
+                "name": "context",
+                "optional": true,
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          }
+        },
         "name": "template"
       },
       "thing": {
@@ -2003,18 +2154,796 @@
             ],
             "returns": "self",
             "wse": true
+          },
+          "clear": {
+            "kind": "method",
+            "name": "clear",
+            "owner": "thing",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "thing",
+            "wse": false
+          },
+          "del": {
+            "kind": "method",
+            "name": "del",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              }
+            ],
+            "returns": "T",
+            "wse": true
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "thing<T>",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "equals": {
+            "kind": "method",
+            "name": "equals",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "other",
+                "type": "(thing | typed)"
+              },
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "thing<T>",
+            "wse": false
+          },
+          "get": {
+            "kind": "method",
+            "name": "get",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "id": {
+            "kind": "method",
+            "name": "id",
+            "owner": "thing",
+            "params": [],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "keys": {
+            "kind": "method",
+            "name": "keys",
+            "owner": "thing",
+            "params": [],
+            "returns": "list<str>",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "thing",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "remove": {
+            "kind": "method",
+            "name": "remove",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "limit",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": true
+          },
+          "ren": {
+            "kind": "method",
+            "name": "ren",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "old",
+                "type": "str"
+              },
+              {
+                "name": "new",
+                "type": "str"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          },
+          "restrict": {
+            "kind": "method",
+            "name": "restrict",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "restriction",
+                "type": "(str | nil)"
+              }
+            ],
+            "returns": "self",
+            "wse": true
+          },
+          "restriction": {
+            "kind": "method",
+            "name": "restriction",
+            "owner": "thing",
+            "params": [],
+            "returns": "(str | nil)",
+            "wse": false
+          },
+          "search": {
+            "kind": "method",
+            "name": "search",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "needle",
+                "type": "(thing | typed)"
+              },
+              {
+                "name": "options",
+                "optional": true,
+                "type": "{deep: int, limit: int}"
+              }
+            ],
+            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
+            "wse": false
+          },
+          "set": {
+            "kind": "method",
+            "name": "set",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              },
+              {
+                "name": "value",
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": true
+          },
+          "to_type": {
+            "kind": "method",
+            "name": "to_type",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "type",
+                "type": "str"
+              }
+            ],
+            "returns": "nil",
+            "wse": true
+          },
+          "values": {
+            "kind": "method",
+            "name": "values",
+            "owner": "thing",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "vmap": {
+            "kind": "method",
+            "name": "vmap",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "thing",
+            "wse": false
+          },
+          "wrap": {
+            "kind": "method",
+            "name": "wrap",
+            "owner": "thing",
+            "params": [
+              {
+                "name": "type",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "wrap<self:typed>",
+            "wse": false
           }
         },
         "name": "thing"
       },
       "timeval": {
         "kind": "builtin_type",
-        "methods": {},
+        "methods": {
+          "extract": {
+            "kind": "method",
+            "name": "extract",
+            "owner": "timeval",
+            "params": [
+              {
+                "name": "key",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
+            "wse": false
+          },
+          "format": {
+            "kind": "method",
+            "name": "format",
+            "owner": "timeval",
+            "params": [
+              {
+                "name": "fmt",
+                "type": "str"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          },
+          "move": {
+            "kind": "method",
+            "name": "move",
+            "owner": "timeval",
+            "params": [
+              {
+                "name": "unit",
+                "type": "str"
+              },
+              {
+                "name": "num",
+                "type": "int"
+              }
+            ],
+            "returns": "timeval",
+            "wse": false
+          },
+          "replace": {
+            "kind": "method",
+            "name": "replace",
+            "owner": "timeval",
+            "params": [
+              {
+                "name": "values",
+                "type": "(thing | typed)"
+              }
+            ],
+            "returns": "timeval",
+            "wse": false
+          },
+          "to": {
+            "kind": "method",
+            "name": "to",
+            "owner": "timeval",
+            "params": [
+              {
+                "name": "zone",
+                "type": "str"
+              }
+            ],
+            "returns": "timeval",
+            "wse": false
+          },
+          "week": {
+            "kind": "method",
+            "name": "week",
+            "owner": "timeval",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "weekday": {
+            "kind": "method",
+            "name": "weekday",
+            "owner": "timeval",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "yday": {
+            "kind": "method",
+            "name": "yday",
+            "owner": "timeval",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "zone": {
+            "kind": "method",
+            "name": "zone",
+            "owner": "timeval",
+            "params": [],
+            "returns": "(str | nil)",
+            "wse": false
+          }
+        },
         "name": "timeval"
       },
       "tuple": {
         "kind": "builtin_type",
-        "methods": {},
+        "methods": {
+          "choice": {
+            "kind": "method",
+            "name": "choice",
+            "owner": "tuple",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "count": {
+            "kind": "method",
+            "name": "count",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "int",
+            "wse": false
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "every": {
+            "kind": "method",
+            "name": "every",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "find": {
+            "kind": "method",
+            "name": "find",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "find_index": {
+            "kind": "method",
+            "name": "find_index",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "first": {
+            "kind": "method",
+            "name": "first",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "flat": {
+            "kind": "method",
+            "name": "flat",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "index_of": {
+            "kind": "method",
+            "name": "index_of",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "item",
+                "type": "any"
+              }
+            ],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "is_unique": {
+            "kind": "method",
+            "name": "is_unique",
+            "owner": "tuple",
+            "params": [],
+            "returns": "bool",
+            "wse": false
+          },
+          "join": {
+            "kind": "method",
+            "name": "join",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "separator",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "str",
+            "wse": false
+          },
+          "last": {
+            "kind": "method",
+            "name": "last",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "(T | any)",
+            "wse": false
+          },
+          "len": {
+            "kind": "method",
+            "name": "len",
+            "owner": "tuple",
+            "params": [],
+            "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "map_id": {
+            "kind": "method",
+            "name": "map_id",
+            "owner": "tuple",
+            "params": [],
+            "returns": "list<int>",
+            "wse": false
+          },
+          "map_type": {
+            "kind": "method",
+            "name": "map_type",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "type",
+                "type": "str"
+              },
+              {
+                "name": "ignore_errors",
+                "optional": true,
+                "type": "bool"
+              }
+            ],
+            "returns": "list<typed>",
+            "wse": false
+          },
+          "map_wrap": {
+            "kind": "method",
+            "name": "map_wrap",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "type",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "list<wrap<T:typed>>",
+            "wse": false
+          },
+          "max": {
+            "kind": "method",
+            "name": "max",
+            "owner": "tuple",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "min": {
+            "kind": "method",
+            "name": "min",
+            "owner": "tuple",
+            "params": [],
+            "returns": "T",
+            "wse": false
+          },
+          "reduce": {
+            "kind": "method",
+            "name": "reduce",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              },
+              {
+                "name": "initial",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": false
+          },
+          "restriction": {
+            "kind": "method",
+            "name": "restriction",
+            "owner": "tuple",
+            "params": [],
+            "returns": "(str | nil))",
+            "wse": false
+          },
+          "reverse": {
+            "kind": "method",
+            "name": "reverse",
+            "owner": "tuple",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "some": {
+            "kind": "method",
+            "name": "some",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "sort": {
+            "kind": "method",
+            "name": "sort",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback_or_reverse",
+                "optional": true,
+                "type": "(closure | bool)"
+              },
+              {
+                "name": "reverse",
+                "optional": true,
+                "type": "bool"
+              }
+            ],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "sum": {
+            "kind": "method",
+            "name": "sum",
+            "owner": "tuple",
+            "params": [
+              {
+                "name": "callback",
+                "optional": true,
+                "type": "closure"
+              }
+            ],
+            "returns": "(int | float)",
+            "wse": false
+          },
+          "unique": {
+            "kind": "method",
+            "name": "unique",
+            "owner": "tuple",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          }
+        },
         "name": "tuple"
       },
       "typed": {
@@ -2033,12 +2962,222 @@
             "returns": "self",
             "wse": true
           },
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "thing",
+            "wse": false
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "self",
+            "wse": false
+          },
+          "each": {
+            "kind": "method",
+            "name": "each",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "nil",
+            "wse": false
+          },
+          "equals": {
+            "kind": "method",
+            "name": "equals",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "other",
+                "type": "(thing | typed)"
+              },
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "filter": {
+            "kind": "method",
+            "name": "filter",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "thing",
+            "wse": false
+          },
+          "get": {
+            "kind": "method",
+            "name": "get",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              },
+              {
+                "name": "alt",
+                "optional": true,
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": false
+          },
+          "has": {
+            "kind": "method",
+            "name": "has",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              }
+            ],
+            "returns": "bool",
+            "wse": false
+          },
+          "id": {
+            "kind": "method",
+            "name": "id",
+            "owner": "typed",
+            "params": [],
+            "returns": "(int | nil)",
+            "wse": false
+          },
+          "keys": {
+            "kind": "method",
+            "name": "keys",
+            "owner": "typed",
+            "params": [],
+            "returns": "list<str>",
+            "wse": false
+          },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "typed",
             "params": [],
             "returns": "int",
+            "wse": false
+          },
+          "map": {
+            "kind": "method",
+            "name": "map",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "list",
+            "wse": false
+          },
+          "search": {
+            "kind": "method",
+            "name": "search",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "needle",
+                "type": "(thing | typed)"
+              },
+              {
+                "name": "options",
+                "optional": true,
+                "type": "{deep: int, limit: int}"
+              }
+            ],
+            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
+            "wse": false
+          },
+          "set": {
+            "kind": "method",
+            "name": "set",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "property",
+                "type": "str"
+              },
+              {
+                "name": "value",
+                "type": "any"
+              }
+            ],
+            "returns": "any",
+            "wse": true
+          },
+          "to_thing": {
+            "kind": "method",
+            "name": "to_thing",
+            "owner": "typed",
+            "params": [],
+            "returns": "nil",
+            "wse": true
+          },
+          "values": {
+            "kind": "method",
+            "name": "values",
+            "owner": "typed",
+            "params": [],
+            "returns": "list<T>",
+            "wse": false
+          },
+          "vmap": {
+            "kind": "method",
+            "name": "vmap",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "callback",
+                "type": "closure"
+              }
+            ],
+            "returns": "thing",
+            "wse": false
+          },
+          "wrap": {
+            "kind": "method",
+            "name": "wrap",
+            "owner": "typed",
+            "params": [
+              {
+                "name": "type",
+                "optional": true,
+                "type": "str"
+              }
+            ],
+            "returns": "wrap<self:typed>",
             "wse": false
           }
         },
