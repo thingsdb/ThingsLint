@@ -92,8 +92,6 @@ func checkClosureArgsMatch(srcName string, call parser.Call, closureArg parser.C
 		return nil
 	}
 	// If it's a non-literal closure variable (e.g. task(start, my_cb, [1])), skip.
-	// Note: if you want to distinguish `|| ...` (0-param literal) from `my_cb` (variable),
-	// add an `IsClosureLiteral bool` flag on CallArg or check `closureArg.ClosureArity >= 0`.
 	explicitArgs := 0
 	if argsArg != nil {
 		if !argsArg.HasListLen {
