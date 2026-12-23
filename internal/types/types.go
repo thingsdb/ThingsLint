@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -33,6 +34,8 @@ type Type struct {
 	Tuple  []*Type          // for KindTuple
 	Fields map[string]*Type // for KindInline
 }
+
+var intLiteralRe = regexp.MustCompile(`^[-+]?(0b[01]+|0o[0-7]+|0x[0-9a-fA-F]+|[0-9]+)$`)
 
 func (t *Type) String() string {
 	if t == nil {

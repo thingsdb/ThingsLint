@@ -426,8 +426,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				expected = substituteGeneric(call.Receiver, expected)
 
 				argType := arg.Type
-				if arg.Type == "str" && arg.Literal != "" {
+				if arg.Type == "str" && arg.Literal != "" && types.HasStringLiteral(expected) {
 					argType = "'" + arg.Literal + "'"
+				} else if arg.Type == "int" && arg.Literal != "" && types.HasIntLiteral(expected) {
+					argType = arg.Literal
 				}
 				if !types.IsCompatible(argType, expected) {
 					diags = append(diags, Diagnostic{

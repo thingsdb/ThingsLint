@@ -48,7 +48,12 @@ func IsCompatible(got, expected string) bool {
 	if isStringLiteralType(got) {
 		return expected == "str" || expected == "any"
 	}
-
+	if isIntLiteralType(expected) {
+		return got == expected || got == "int"
+	}
+	if isIntLiteralType(got) {
+		return expected == "int" || expected == "any"
+	}
 	// Inline thing shape: {day: int, hour: int, ...}
 	if IsInlineThing(expected) {
 		// An untyped thing literal (e.g. {}) or generic thing is compatible.
@@ -194,4 +199,29 @@ func isInlineArrCompatible(got, expected string) bool {
 
 func isStringLiteralType(s string) bool {
 	return len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\''
+}
+
+func isIntLiteralType(s string) bool {
+	return intLiteralRe.MatchString(s)
+}
+
+func HasStringLiteral(t string) bool {
+	return hasLiteralMember(t, isStringLiteralType)
+}
+
+func HasIntLiteral(t string) bool {
+	return hasLiteralMember(t, isIntLiteralType)
+}
+
+func hasLiteralMember(t string, pred func(string) bool) bool {
+	t = strings.TrimSpace(t)
+	if isParenUnion(t) {
+		for _, part := range parser.SplitOnTopLevel(t[1:len(t)-1], '|') {
+			if hasLiteralMember(part, pred) {
+				return true
+			}
+		}
+		return false
+	}
+	return pred(t)
 }

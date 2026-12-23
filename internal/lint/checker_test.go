@@ -377,7 +377,7 @@ func TestCheckAll_VariadicPush(t *testing.T) {
 		if strings.Contains(d.Message, "'push' expects at least 1 argument(s), got 0") {
 			gotTooFew = true
 		}
-		if strings.Contains(d.Message, "'push' argument 2") && strings.Contains(d.Message, "'two'") {
+		if strings.Contains(d.Message, "'push' argument 2") && strings.Contains(d.Message, "str") {
 			gotWrongType = true
 		}
 	}
@@ -1158,7 +1158,7 @@ func TestCheckAll_TypeAndEnumCalls(t *testing.T) {
 		{name: "type cast from int", code: `u = User(42); u.name;`},
 		{name: "type cast from thing", code: `u = User({name: "Alice"}); u.name;`},
 		{name: "type return inference catches unknown property", code: `u = User(); u.missing;`, wantSub: "unknown property 'missing' on type 'User'"},
-		{name: "type cast rejects invalid arg type", code: `User("bad");`, wantSub: "'User' argument 1 (value): expected (thing | int), got 'bad'"},
+		{name: "type cast rejects invalid arg type", code: `User("bad");`, wantSub: "'User' argument 1 (value): expected (thing | int), got str"},
 		{name: "enum default constructor", code: `Role();`},
 		{name: "enum cast from str", code: `Role("admin");`},
 		{name: "enum rejects too many args", code: `Role(1, 2);`, wantSub: "'Role' expects 0 to 1 argument(s), got 2"},
@@ -1302,7 +1302,7 @@ func TestCheckAll_ClosureVariables(t *testing.T) {
 		{name: "local typed closure variable rejects extra arg", src: schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(\"Iris\", \"Bob\");"}, wantSub: "'greet' expects 1 argument(s), got 2"},
 		{name: "local zero-arg closure variable is callable", src: schema.Source{Name: "test.ti", Code: "ping = || 1; ping();"}},
 		{name: "local zero-arg closure variable rejects unexpected arg", src: schema.Source{Name: "test.ti", Code: "ping = || 1; ping(42);"}, wantSub: "'ping' expects 0 argument(s), got 1"},
-		{name: "local multi-param closure checks second arg type", src: schema.Source{Name: "test.ti", Code: "add = |a: int, b: int| a + b; add(1, \"two\");"}, wantSub: "'add' argument 2 (arg2): expected int, got 'two'"},
+		{name: "local multi-param closure checks second arg type", src: schema.Source{Name: "test.ti", Code: "add = |a: int, b: int| a + b; add(1, \"two\");"}, wantSub: "'add' argument 2 (arg2): expected int, got str"},
 		{name: "closure-typed parameter accepts any args", src: schema.Source{Name: "test.ti", Code: "|cb: closure| { cb(); cb(1, \"two\", true); };"}},
 		{name: "unknown function is still rejected", src: schema.Source{Name: "test.ti", Code: `nope("Iris");`}, wantSub: "unknown function 'nope'"},
 	}
@@ -3251,6 +3251,86 @@ func TestCheckAll_ModEnum(t *testing.T) {
 			code:     `|| { mod_enum('Color', 'ren', 'RED', 123); }`,
 			wantCode: CodeTypeMismatch,
 			wantMsg:  "expected str, got int",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_IntLiteralUnion(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"n": "int",
+				"a": "any",
+				"s": "str",
+			},
+		},
+	}
+	ifaces.Procedures = map[string]*schema.Callable{
+		"set_mode": {
+			Params: []schema.Param{
+				{Name: "mode", Type: "(-1 | 0 | 1 | 0b10 | 0o10 | 0x10)"},
+			},
+			Returns: "nil",
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid int literals",
+			code: `|| {
+				set_mode(-1);
+				set_mode(0);
+				set_mode(1);
+				set_mode(0b10);
+				set_mode(0o10);
+				set_mode(0x10);
+			}`,
+		},
+		{
+			name: "dynamic int and any variables are accepted",
+			code: `|| {
+				set_mode(.n);
+				set_mode(.a);
+			}`,
+		},
+		{
+			name:     "invalid int literal is rejected",
+			code:     `|| { set_mode(2); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'set_mode' argument 1 (mode): expected (-1 | 0 | 1 | 0b10 | 0o10 | 0x10), got 2",
+		},
+		{
+			name:     "non-int variable is rejected",
+			code:     `|| { set_mode(.s); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'set_mode' argument 1 (mode): expected (-1 | 0 | 1 | 0b10 | 0o10 | 0x10), got str",
 		},
 	}
 

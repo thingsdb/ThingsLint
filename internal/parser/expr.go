@@ -232,12 +232,26 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 	if p.peek().Kind != lexer.RParen {
 		for {
 			var lit string
-			if p.peek().Kind == lexer.String {
+			switch p.peek().Kind {
+			case lexer.String:
 				next := p.peekAt(1).Kind
 				if next == lexer.RParen || next == lexer.Comma {
 					lit = strings.Trim(p.peek().Literal, `'"`)
 				}
+			case lexer.Int:
+				next := p.peekAt(1).Kind
+				if next == lexer.RParen || next == lexer.Comma {
+					lit = p.peek().Literal
+				}
+			case lexer.Minus, lexer.Plus:
+				if p.peekAt(1).Kind == lexer.Int {
+					next := p.peekAt(2).Kind
+					if next == lexer.RParen || next == lexer.Comma {
+						lit = p.peek().Literal + p.peekAt(1).Literal
+					}
+				}
 			}
+
 			var typ, closureRet string
 			closureArity := -1
 			var hasListLen bool
