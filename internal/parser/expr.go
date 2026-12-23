@@ -104,6 +104,14 @@ func (p *Parser) parsePrimary() string {
 		p.advance()
 		return "str"
 	case lexer.Regex:
+		tok := p.peek()
+		pat, flags := splitRegexLiteral(tok.Literal)
+		p.Regexes = append(p.Regexes, Regex{
+			Pattern: pat,
+			Flags:   flags,
+			Line:    tok.Line,
+			Col:     tok.Col,
+		})
 		p.advance()
 		return "regex"
 	case lexer.TemplateStart:
@@ -186,6 +194,9 @@ func (p *Parser) parseIdent() string {
 			Args:     args,
 			InFuture: p.inFuture > 0,
 		})
+		if ident.Literal == "try" {
+			return tryReturnType(args)
+		}
 		if p.returnTypeFn != nil {
 			return p.returnTypeFn(ident.Literal)
 		}

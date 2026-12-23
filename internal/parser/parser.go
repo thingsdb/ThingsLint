@@ -80,6 +80,13 @@ type UnknownVar struct {
 	Col  int
 }
 
+type Regex struct {
+	Pattern string
+	Flags   string
+	Line    int
+	Col     int
+}
+
 func (e Error) String() string {
 	return fmt.Sprintf("%d:%d: %s", e.Line, e.Col, e.Message)
 }
@@ -94,6 +101,7 @@ type Parser struct {
 	TypeInsts          []TypeInst
 	ReturnChecks       []ReturnCheck
 	UnknownVars        []UnknownVar
+	Regexes            []Regex
 	scopes             []map[string]string
 	returnStack        []string
 	returnTypeFn       func(name string) string
@@ -329,9 +337,46 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 	}
 	fn := p.peekAt(off)
 
+	// Handle `'TypeName' == type(x)` and `'TypeName' != type(x)`
+	if fn.Kind == lexer.String && !negated {
+		if (p.peekAt(off+1).Kind == lexer.Eq || p.peekAt(off+1).Kind == lexer.NotEq) &&
+			p.peekAt(off+2).Kind == lexer.Ident && p.peekAt(off+2).Literal == "type" &&
+			p.peekAt(off+3).Kind == lexer.LParen &&
+			p.peekAt(off+4).Kind == lexer.Ident &&
+			p.peekAt(off+5).Kind == lexer.RParen &&
+			p.peekAt(off+6).Kind == lexer.RParen {
+			return typeNarrowing{
+				varName:    p.peekAt(off + 4).Literal,
+				stripTypes: []string{strings.Trim(fn.Literal, `'"`)},
+				negated:    p.peekAt(off+1).Kind == lexer.NotEq,
+				exactMatch: true,
+			}, true
+		}
+		return typeNarrowing{}, false
+	}
+
 	if fn.Kind != lexer.Ident {
 		return typeNarrowing{}, false
 	}
+
+	// Handle `type(x) == 'TypeName'` and `type(x) != 'TypeName'`
+	if fn.Literal == "type" && !negated {
+		if p.peekAt(off+1).Kind == lexer.LParen &&
+			p.peekAt(off+2).Kind == lexer.Ident &&
+			p.peekAt(off+3).Kind == lexer.RParen &&
+			(p.peekAt(off+4).Kind == lexer.Eq || p.peekAt(off+4).Kind == lexer.NotEq) &&
+			p.peekAt(off+5).Kind == lexer.String &&
+			p.peekAt(off+6).Kind == lexer.RParen {
+			return typeNarrowing{
+				varName:    p.peekAt(off + 2).Literal,
+				stripTypes: []string{strings.Trim(p.peekAt(off+5).Literal, `'"`)},
+				negated:    p.peekAt(off+4).Kind == lexer.NotEq,
+				exactMatch: true,
+			}, true
+		}
+		return typeNarrowing{}, false
+	}
+
 	guardType, ok := typeGuardMap[fn.Literal]
 	if !ok {
 		return typeNarrowing{}, false

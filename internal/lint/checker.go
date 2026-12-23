@@ -35,6 +35,7 @@ const (
 	CodeModTypeSchema        = "mod-type-schema"
 	CodePreferDirectSyntax   = "prefer-direct-syntax"
 	CodeInvalidName          = "invalid-name"
+	CodeInvalidRegex         = "invalid-regex"
 )
 
 type Diagnostic struct {
@@ -56,6 +57,20 @@ func CheckAll(ifaces *schema.Interfaces, sources []schema.Source) []Diagnostic {
 func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	var diags []Diagnostic
 	lookupReturn := func(name string) string {
+		if name == "root" {
+			if !strings.HasPrefix(ifaces.Scope, "@collection:") {
+				return "nil"
+			}
+			if ifaces.Root != nil {
+				if ifaces.Root.Kind == "type" && ifaces.Root.Name != "" {
+					return ifaces.Root.Name
+				}
+				if ifaces.Root.Type != "" {
+					return ifaces.Root.Type
+				}
+			}
+			return "thing"
+		}
 		if ifaces.Builtins != nil {
 			if f, ok := ifaces.Builtins.Functions[name]; ok {
 				return f.Returns
@@ -155,6 +170,18 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		Modules:         modules,
 	})
 
+	for _, rx := range p.Regexes {
+		if err := validateRegex(rx.Pattern); err != nil {
+			diags = append(diags, Diagnostic{
+				Code:    CodeInvalidRegex,
+				Source:  src.Name,
+				Line:    rx.Line,
+				Col:     rx.Col,
+				Message: fmt.Sprintf("invalid regex pattern /%s/: %v", rx.Pattern, err),
+			})
+		}
+	}
+
 	for _, uv := range p.UnknownVars {
 		diags = append(diags, Diagnostic{
 			Code:    CodeUnknownVar,
@@ -166,6 +193,16 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 
 	for _, prop := range p.Props {
+		if prop.Receiver == "nil" || prop.Receiver == "bool" {
+			diags = append(diags, Diagnostic{
+				Code:    CodeUnknownProperty,
+				Source:  src.Name,
+				Line:    prop.Line,
+				Col:     prop.Col,
+				Message: fmt.Sprintf("cannot access property '%s' on %s", prop.Name, prop.Receiver),
+			})
+			continue
+		}
 		propType, ok := lookupProp(ifaces, prop.Receiver, prop.Name)
 		if prop.Receiver == "$root" {
 			if !ok {
@@ -270,6 +307,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			Message: err.Message,
 		})
 	}
+
 	for _, inst := range p.TypeInsts {
 		// Wrap-only types cannot be instantiated directly.
 		if ifaces.WPOTypes != nil {
@@ -461,7 +499,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			continue
 		}
 		fn, isBuiltin := lookupCallable(ifaces, call)
-		if fn == nil || !fn.WSE {
+		if !callNeedsWSE(call.Name, fn, len(call.Args)) {
 			continue
 		}
 		// Built-in list/set/dict mutators on a plain var (arr.push(1)) are NOT WSE.
@@ -480,7 +518,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			continue // future(|| { ... }) starts its own async change
 		}
 		fn, isBuiltin := lookupCallable(ifaces, call)
-		if fn == nil || !fn.WSE {
+		if !callNeedsWSE(call.Name, fn, len(call.Args)) {
 			continue
 		}
 		// Built-ins never require '!'.
@@ -583,4 +621,16 @@ func lookupParamOptions(ifaces *schema.Interfaces, call parser.Call, argIdx int)
 		return nil
 	}
 	return fields
+}
+
+func callNeedsWSE(name string, fn *schema.Callable, nArgs int) bool {
+	if fn == nil || !fn.WSE {
+		return false
+	}
+	if name == "task" {
+		// 0 or 1 args returns an existing task (read-only);
+		// 2 or 3 args creates a task (requires WSE).
+		return nArgs >= 2
+	}
+	return true
 }

@@ -1077,6 +1077,38 @@
         "returns": "str",
         "wse": true
       },
+      "now": {
+        "kind": "builtin_function",
+        "name": "now",
+        "params": [],
+        "returns": "float",
+        "wse": false
+      },
+      "nse": {
+        "kind": "builtin_function",
+        "name": "nse",
+        "params": [
+          {
+            "name": "statement",
+            "optional": true,
+            "type": "any"
+          }
+        ],
+        "returns": "any",
+        "wse": false
+      },
+      "pack": {
+        "kind": "builtin_function",
+        "name": "pack",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "mpdata",
+        "wse": false
+      },
       "pow": {
         "kind": "builtin_function",
         "name": "pow",
@@ -1091,6 +1123,162 @@
           }
         ],
         "returns": "float",
+        "wse": false
+      },
+      "raise": {
+        "kind": "builtin_function",
+        "name": "raise",
+        "params": [
+          {
+            "name": "err",
+            "optional": true,
+            "type": "error"
+          }
+        ],
+        "returns": "error",
+        "wse": false
+      },
+      "rand": {
+        "kind": "builtin_function",
+        "name": "rand",
+        "params": [],
+        "returns": "float",
+        "wse": false
+      },
+      "randint": {
+        "kind": "builtin_function",
+        "name": "randint",
+        "params": [
+          {
+            "name": "start",
+            "type": "int"
+          },
+          {
+            "name": "end",
+            "type": "int"
+          }
+        ],
+        "returns": "int",
+        "wse": false
+      },
+      "randstr": {
+        "kind": "builtin_function",
+        "name": "randstr",
+        "params": [
+          {
+            "name": "length",
+            "type": "int"
+          },
+          {
+            "name": "character_set",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "str",
+        "wse": false
+      },
+      "range": {
+        "kind": "builtin_function",
+        "name": "range",
+        "params": [
+          {
+            "name": "start_or_stop",
+            "type": "int"
+          },
+          {
+            "name": "stop",
+            "optional": true,
+            "type": "int"
+          },
+          {
+            "name": "step",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "list<int>",
+        "wse": false
+      },
+      "refs": {
+        "kind": "builtin_function",
+        "name": "refs",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "int",
+        "wse": false
+      },
+      "regex": {
+        "kind": "builtin_function",
+        "name": "regex",
+        "params": [
+          {
+            "name": "pattern",
+            "type": "str"
+          },
+          {
+            "name": "flags",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "regex",
+        "wse": false
+      },
+      "rename_enum": {
+        "kind": "builtin_function",
+        "name": "rename_enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          },
+          {
+            "name": "new_name",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "rename_type": {
+        "kind": "builtin_function",
+        "name": "rename_type",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          },
+          {
+            "name": "new_name",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "room": {
+        "kind": "builtin_function",
+        "name": "room",
+        "params": [
+          {
+            "name": "id_or_name",
+            "optional": true,
+            "type": "(int | str)"
+          }
+        ],
+        "returns": "room",
+        "wse": false
+      },
+      "root": {
+        "kind": "builtin_function",
+        "name": "root",
+        "params": [],
+        "returns": "(thing | typed | nil)",
         "wse": false
       },
       "round": {
@@ -1109,6 +1297,62 @@
         ],
         "returns": "(int | float)",
         "wse": false
+      },
+      "set": {
+        "kind": "builtin_function",
+        "name": "set",
+        "params": [
+          {
+            "name": "list_or_thing",
+            "optional": true,
+            "type": "(list<(thing | typed)> | thing | typed | set)"
+          },
+          {
+            "name": "things",
+            "optional": true,
+            "type": "(thing | typed)",
+            "variadic": true
+          }
+        ],
+        "returns": "set",
+        "wse": false
+      },
+      "set_enum": {
+        "kind": "builtin_function",
+        "name": "set_enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          },
+          {
+            "name": "members",
+            "type": "thing<(int | float | str | bytes | thing | typed)>"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "set_type": {
+        "kind": "builtin_function",
+        "name": "set_type",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          },
+          {
+            "name": "fields",
+            "type": "(thing | typed)"
+          },
+          {
+            "name": "flags",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
       },
       "sin": {
         "kind": "builtin_function",
@@ -1181,6 +1425,57 @@
         "returns": "task",
         "wse": true
       },
+      "tasks": {
+        "kind": "builtin_function",
+        "name": "tasks",
+        "params": [],
+        "returns": "list<task>",
+        "wse": false
+      },
+      "template": {
+        "kind": "builtin_function",
+        "name": "template",
+        "params": [
+          {
+            "name": "string",
+            "type": "str"
+          }
+        ],
+        "returns": "template",
+        "wse": false
+      },
+      "thing": {
+        "kind": "builtin_function",
+        "name": "thing",
+        "params": [
+          {
+            "name": "id",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "(thing | typed)",
+        "wse": false
+      },
+      "time_zones_info": {
+        "kind": "builtin_function",
+        "name": "time_zones_info",
+        "params": [],
+        "returns": "list<str>",
+        "wse": false
+      },
+      "timeit": {
+        "kind": "builtin_function",
+        "name": "timeit",
+        "params": [
+          {
+            "name": "statement",
+            "type": "any"
+          }
+        ],
+        "returns": "{time: float, data: any}",
+        "wse": false
+      },
       "timeval": {
         "kind": "builtin_function",
         "name": "timeval",
@@ -1222,6 +1517,36 @@
           }
         ],
         "returns": "timeval",
+        "wse": false
+      },
+      "try": {
+        "kind": "builtin_function",
+        "name": "try",
+        "params": [
+          {
+            "name": "statement",
+            "type": "any"
+          },
+          {
+            "name": "catch",
+            "optional": true,
+            "type": "error",
+            "variadic": true
+          }
+        ],
+        "returns": "any",
+        "wse": false
+      },
+      "type": {
+        "kind": "builtin_function",
+        "name": "type",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "str",
         "wse": false
       },
       "uuid": {

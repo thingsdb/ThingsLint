@@ -1,7 +1,9 @@
 package lint
 
 import (
+	"errors"
 	"fmt"
+	"regexp/syntax"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
@@ -112,4 +114,48 @@ func parseInlineThingProp(t, prop string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// validateRegex checks a ThingsDB (PCRE2) regex pattern using Go's RE2 parser,
+// skipping errors that are valid in PCRE2 but unsupported in RE2.
+func validateRegex(pat string) error {
+	_, err := syntax.Parse(pat, syntax.Perl)
+	if err == nil {
+		return nil
+	}
+	var synErr *syntax.Error
+	if errors.As(err, &synErr) {
+		switch synErr.Code {
+		case syntax.ErrInvalidPerlOp:
+			// RE2 rejects valid PCRE2 lookarounds (?=...), (?!...), (?<=...), (?<!...),
+			// atomic groups (?>...), named/conditional groups, etc.
+			return nil
+		case syntax.ErrInvalidEscape:
+			// Allow PCRE2 backreferences (\1..\9) and common PCRE2 escapes (\K, \R, \h, \v, \X).
+			if looksLikePCRE2Escape(synErr.Expr) {
+				return nil
+			}
+		case syntax.ErrInvalidRepeatOp:
+			// RE2 rejects possessive quantifiers like *+, ++, ?+, {n,m}+.
+			if strings.HasSuffix(synErr.Expr, "+") {
+				return nil
+			}
+		}
+	}
+	return err
+}
+
+func looksLikePCRE2Escape(expr string) bool {
+	if len(expr) < 2 || expr[0] != '\\' {
+		return false
+	}
+	c := expr[1]
+	if c >= '1' && c <= '9' {
+		return true
+	}
+	switch c {
+	case 'K', 'R', 'h', 'H', 'v', 'V', 'X', 'z', 'Z', 'G':
+		return true
+	}
+	return false
 }

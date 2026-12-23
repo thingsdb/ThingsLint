@@ -65,8 +65,18 @@ func IsCompatible(got, expected string) bool {
 		}
 		return false
 	}
-	if IsInlineThing(got) && expected == "thing" {
-		return true
+	if IsInlineThing(got) {
+		if expected == "thing" {
+			return true
+		}
+		if expBase, expArgs := parser.SplitGeneric(expected); expBase == "thing" && len(expArgs) == 1 {
+			for _, valType := range parseInlineThingFields(got) {
+				if !IsCompatible(valType, expArgs[0]) {
+					return false
+				}
+			}
+			return true
+		}
 	}
 
 	// Tuple/pair shape: [(int | str | uuid), any]

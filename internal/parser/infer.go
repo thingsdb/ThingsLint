@@ -398,3 +398,37 @@ func unwrapSingleType(t string) string {
 	}
 	return strings.TrimSpace(inner)
 }
+
+func splitRegexLiteral(lit string) (pattern, flags string) {
+	if len(lit) < 2 || lit[0] != '/' {
+		return lit, ""
+	}
+	end := strings.LastIndexByte(lit, '/')
+	if end <= 0 {
+		return lit[1:], ""
+	}
+	return lit[1:end], lit[end+1:]
+}
+
+func tryReturnType(args []CallArg) string {
+	if len(args) == 0 {
+		return "any"
+	}
+	stmtType := strings.TrimSpace(args[0].Type)
+	if stmtType == "" || stmtType == "any" {
+		return "any"
+	}
+	if stmtType == "error" {
+		return "error"
+	}
+	if strings.HasPrefix(stmtType, "(") && strings.HasSuffix(stmtType, ")") {
+		inner := strings.TrimSpace(stmtType[1 : len(stmtType)-1])
+		for _, part := range SplitOnTopLevel(inner, '|') {
+			if strings.TrimSpace(part) == "error" {
+				return stmtType
+			}
+		}
+		return "(error | " + inner + ")"
+	}
+	return "(error | " + stmtType + ")"
+}

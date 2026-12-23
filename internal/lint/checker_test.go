@@ -3692,3 +3692,440 @@ func TestCheckAll_NewType(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_Regex(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"pat": "str",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid direct regex and dynamic regex() call",
+			code: `|| {
+				/^[a-z0-9_]+$/;
+				regex(.pat);
+			}`,
+		},
+		{
+			name: "valid PCRE2 lookahead and backreference do not false-positive",
+			code: `|| {
+				/(?=.*\d)[a-zA-Z0-9]{8,}/;
+				/(\w+)\s+\1/;
+				/[a-z]++/;
+			}`,
+		},
+		{
+			name:     "regex() with string literal suggests direct syntax",
+			code:     `|| { regex('^foo'); }`,
+			wantCode: CodePreferDirectSyntax,
+			wantMsg:  `avoid 'regex("^foo")' with a string literal; use '/^foo/' instead`,
+		},
+		{
+			name:     "invalid direct regex literal is caught",
+			code:     `|| { /[unclosed/; }`,
+			wantCode: CodeInvalidRegex,
+			wantMsg:  "invalid regex pattern /[unclosed/:",
+		},
+		{
+			name:     "invalid pattern inside regex() literal is caught",
+			code:     `|| { regex('(unclosed'); }`,
+			wantCode: CodeInvalidRegex,
+			wantMsg:  `invalid regex pattern "(unclosed":`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_Root(t *testing.T) {
+	tests := []struct {
+		name     string
+		scope    string
+		root     *schema.Root
+		types    map[string]*schema.TypeDef
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name:  "collection scope with typed root allows known field",
+			scope: "@collection:stuff",
+			root:  &schema.Root{Kind: "type", Name: "Root"},
+			types: map[string]*schema.TypeDef{
+				"Root": {
+					Fields: map[string]string{
+						"name": "str",
+					},
+				},
+			},
+			code: `|| { root().name; }`,
+		},
+		{
+			name:  "collection scope with typed root catches unknown field",
+			scope: "@collection:stuff",
+			root:  &schema.Root{Kind: "type", Name: "Root"},
+			types: map[string]*schema.TypeDef{
+				"Root": {
+					Fields: map[string]string{
+						"name": "str",
+					},
+				},
+			},
+			code:     `|| { root().missing; }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 'missing' on type 'Root'",
+		},
+		{
+			name:  "collection scope with plain thing root returns thing",
+			scope: "@collection:stuff",
+			root:  &schema.Root{Kind: "thing"},
+			code:  `|| { root(); }`,
+		},
+		{
+			name:     "thingsdb scope returns nil",
+			scope:    "@thingsdb",
+			root:     &schema.Root{Kind: "type", Name: "Root"},
+			types:    map[string]*schema.TypeDef{"Root": {Fields: map[string]string{"name": "str"}}},
+			code:     `|| { root().name; }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "cannot access property 'name' on nil",
+		},
+		{
+			name:     "node scope returns nil",
+			scope:    "@node",
+			root:     &schema.Root{Kind: "type", Name: "Root"},
+			types:    map[string]*schema.TypeDef{"Root": {Fields: map[string]string{"name": "str"}}},
+			code:     `|| { root().name; }`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "cannot access property 'name' on nil",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Scope = tc.scope
+			ifaces.Root = tc.root
+			ifaces.Types = tc.types
+
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_SetEnum(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"members": "thing",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid uniform int enum",
+			code: `|| {
+				set_enum('E', {
+					red: 0,
+					blue: 1,
+					green: 2,
+				});
+			}`,
+		},
+		{
+			name: "valid uniform str enum",
+			code: `|| {
+				set_enum('E', {
+					red: '#f00',
+					blue: '#00f',
+				});
+			}`,
+		},
+		{
+			name: "dynamic thing variable is accepted",
+			code: `|| {
+				set_enum('E', .members);
+			}`,
+		},
+		{
+			name: "mixed int and str members is rejected",
+			code: `|| {
+				set_enum('E', {
+					red: 0,
+					blue: 1,
+					green: '#00f',
+				});
+			}`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'set_enum' members must all have the same type: 'green' is str, expected int (matching 'blue')",
+		},
+		{
+			name:     "non-thing members argument is rejected",
+			code:     `|| { set_enum('E', [0, 1]); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'set_enum' argument 2 (members):",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TaskWSE(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Scope = "@collection:stuff"
+	ifaces.Procedures = map[string]*schema.Callable{
+		"mutate": {
+			Returns: "nil",
+			WSE:     true,
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name:     "task with 1 arg does not trigger WSE",
+			code:     `|| { task(123); mutate(); }`,
+			wantCode: CodeWSEMissingBang,
+			wantMsg:  "mutate",
+		},
+		{
+			name: "task with 2 args triggers WSE",
+			code: `|| { task(datetime(), || {}); mutate(); }`,
+		},
+		{
+			name: "task with 3 args triggers WSE",
+			code: `|| { task(datetime(), || {}, []); mutate(); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "procedure:test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TryReturnType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Scope = "@collection:stuff"
+	ifaces.Procedures = map[string]*schema.Callable{
+		"make_err": {
+			Returns: "error",
+			WSE:     false,
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "try with str literal matches (error | str)",
+			code: `|| -> (error | str) { try('ok'); }`,
+		},
+		{
+			name: "try with str literal matches reversed (str | error)",
+			code: `|| -> (str | error) { try('ok'); }`,
+		},
+		{
+			name:     "try with str literal does not match plain str",
+			code:     `|| -> (str) { try('ok'); }`,
+			wantCode: CodeReturnTypeMismatch,
+			wantMsg:  "got (error | str)",
+		},
+		{
+			name: "try with error-returning call returns error without duplication",
+			code: `|| -> (error) { try(make_err()); }`,
+		},
+		{
+			name: "try with unknown expression returns any",
+			code: `|x| -> (str) { try(x); }`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "procedure:test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_TypeGuard(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Scope = "@collection:stuff"
+	ifaces.Types = map[string]*schema.TypeDef{
+		"User": {
+			Fields: map[string]string{
+				"name": "str",
+			},
+		},
+		"Admin": {
+			Fields: map[string]string{
+				"role": "str",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "type(obj) == 'User' narrows to User in then branch",
+			code: `|obj: (User | Admin)| -> (str) {
+				if (type(obj) == 'User') { obj.name; } else { obj.role; }
+			}`,
+		},
+		{
+			name: "type(obj) != 'User' narrows to Admin in then branch and User in else branch",
+			code: `|obj: (User | Admin)| -> (str) {
+				if (type(obj) != 'User') { obj.role; } else { obj.name; }
+			}`,
+		},
+		{
+			name: "'User' == type(obj) narrows to User in then branch",
+			code: `|obj: (User | Admin)| -> (str) {
+				if ('User' == type(obj)) { obj.name; } else { obj.role; }
+			}`,
+		},
+		{
+			name: "'User' != type(obj) narrows to Admin in then branch and User in else branch",
+			code: `|obj: (User | Admin)| -> (str) {
+				if ('User' != type(obj)) { obj.role; } else { obj.name; }
+			}`,
+		},
+		{
+			name: "type(obj) == 'User' rejects Admin-only property in then branch",
+			code: `|obj: (User | Admin)| -> (str) {
+				if (type(obj) == 'User') { obj.role; } else { ''; }
+			}`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "role",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "procedure:test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

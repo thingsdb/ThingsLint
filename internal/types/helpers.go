@@ -1,6 +1,8 @@
 package types
 
-import "strings"
+import (
+	"strings"
+)
 
 func ParseInlineThingFields(s string) (map[string]string, bool) {
 	s = strings.TrimSpace(s)

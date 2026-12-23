@@ -3,6 +3,7 @@ package lint
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
@@ -34,6 +35,16 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkNew(srcName, call)
 	case "new_type":
 		return checkNewType(srcName, call)
+	case "regex":
+		return checkRegex(srcName, call)
+	case "rename_enum":
+		return checkRenameEnum(srcName, call)
+	case "rename_type":
+		return checkRenameType(srcName, call)
+	case "set_enum":
+		return checkSetEnum(srcName, call)
+	case "set_type":
+		return checkSetType(srcName, call)
 	}
 	return nil
 }
@@ -535,6 +546,190 @@ func checkNewType(srcName string, call parser.Call) []Diagnostic {
 			Line:    call.Line,
 			Col:     call.Col,
 			Message: fmt.Sprintf("'new_type' invalid type name %q: %s", name, reason),
+		},
+	}
+}
+
+func checkRenameType(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[1].Literal == "" {
+		return nil // dynamic name variable
+	}
+	name := call.Args[1].Literal
+	if typeNameRe.MatchString(name) {
+		return nil
+	}
+
+	var reason string
+	switch {
+	case len(name) > 255:
+		reason = "must be at most 255 characters"
+	case name[0] >= 'a' && name[0] <= 'z':
+		reason = "cannot start with a lowercase letter"
+	default:
+		reason = "must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'"
+	}
+
+	return []Diagnostic{
+		{
+			Code:    CodeInvalidName,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("'rename_type' invalid type name %q: %s", name, reason),
+		},
+	}
+}
+
+func checkRenameEnum(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[1].Literal == "" {
+		return nil // dynamic name variable
+	}
+	name := call.Args[1].Literal
+	if typeNameRe.MatchString(name) {
+		return nil
+	}
+
+	var reason string
+	switch {
+	case len(name) > 255:
+		reason = "must be at most 255 characters"
+	case name[0] >= 'a' && name[0] <= 'z':
+		reason = "cannot start with a lowercase letter"
+	default:
+		reason = "must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'"
+	}
+
+	return []Diagnostic{
+		{
+			Code:    CodeInvalidName,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("'rename_enum' invalid enum name %q: %s", name, reason),
+		},
+	}
+}
+
+func checkRegex(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) == 0 || call.Args[0].Literal == "" {
+		return nil // dynamic pattern, e.g. regex(pat)
+	}
+	pat := call.Args[0].Literal
+	escaped := strings.ReplaceAll(pat, "/", `\/`)
+	var diags []Diagnostic
+
+	diags = append(diags, Diagnostic{
+		Code:    CodePreferDirectSyntax,
+		Source:  srcName,
+		Line:    call.Line,
+		Col:     call.Col,
+		Message: fmt.Sprintf("avoid 'regex(%q)' with a string literal; use '/%s/' instead", pat, escaped),
+	})
+
+	if err := validateRegex(pat); err != nil {
+		diags = append(diags, Diagnostic{
+			Code:    CodeInvalidRegex,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("invalid regex pattern %q: %v", pat, err),
+		})
+	}
+	return diags
+}
+
+func checkSetEnum(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 {
+		return nil
+	}
+	name := call.Args[0].Literal
+	var diags []Diagnostic
+	if !typeNameRe.MatchString(name) {
+		var reason string
+		switch {
+		case len(name) == 0:
+			reason = "cannot be empty"
+		case len(name) > 255:
+			reason = "must be at most 255 characters"
+		case name[0] >= 'a' && name[0] <= 'z':
+			reason = "cannot start with a lowercase letter"
+		default:
+			reason = "must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'"
+		}
+
+		diags = append(diags, Diagnostic{
+			Code:    CodeInvalidName,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("'set_enum' invalid enum name %q: %s", name, reason),
+		})
+	}
+
+	fields, ok := types.ParseInlineThingFields(call.Args[1].Type)
+	if !ok {
+		return diags
+	}
+
+	names := make([]string, 0, len(fields))
+	for k := range fields {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+
+	var firstName, firstType string
+	for _, fieldName := range names {
+		typ := fields[fieldName]
+		if typ == "" || typ == "any" {
+			return diags
+		}
+		if firstType == "" {
+			firstName, firstType = fieldName, typ
+			continue
+		}
+		if !types.IsCompatible(typ, firstType) && !types.IsCompatible(firstType, typ) {
+			diags = append(diags, Diagnostic{
+				Code:   CodeTypeMismatch,
+				Source: srcName,
+				Line:   call.Line,
+				Col:    call.Col,
+				Message: fmt.Sprintf(
+					"'set_enum' members must all have the same type: '%s' is %s, expected %s (matching '%s')",
+					fieldName, typ, firstType, firstName,
+				),
+			})
+		}
+	}
+
+	return diags
+}
+
+func checkSetType(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[0].Literal == "" {
+		return nil // dynamic name variable
+	}
+	name := call.Args[0].Literal
+	if typeNameRe.MatchString(name) {
+		return nil
+	}
+
+	var reason string
+	switch {
+	case len(name) > 255:
+		reason = "must be at most 255 characters"
+	case name[0] >= 'a' && name[0] <= 'z':
+		reason = "cannot start with a lowercase letter"
+	default:
+		reason = "must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'"
+	}
+
+	return []Diagnostic{
+		{
+			Code:    CodeInvalidName,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("'set_type' invalid type name %q: %s", name, reason),
 		},
 	}
 }
