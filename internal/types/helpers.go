@@ -2,6 +2,19 @@ package types
 
 import "strings"
 
+func ParseInlineThingFields(s string) (map[string]string, bool) {
+	s = strings.TrimSpace(s)
+	if !IsInlineThing(s) {
+		return nil, false
+	}
+	raw := parseInlineThingFields(s)
+	fields := make(map[string]string, len(raw))
+	for k, v := range raw {
+		fields[strings.TrimSuffix(k, "?")] = v
+	}
+	return fields, true
+}
+
 func SubstituteSelf(typeExpr, selfType string) string {
 	if selfType == "" || !strings.Contains(typeExpr, "self") {
 		return typeExpr

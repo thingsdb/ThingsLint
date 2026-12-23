@@ -12,6 +12,14 @@ func checkBuiltinFunc(srcName string, call parser.Call) []Diagnostic {
 		return checkTaskCall(srcName, call)
 	case "fut":
 		return checkFutCall(srcName, call)
+	case "datetime", "timeval":
+		return checkDateTimeCall(srcName, call)
+	case "export":
+		return checkOptionsMap(srcName, call, 0, "option", validExportOptions)
+	case "import":
+		return checkOptionsMap(srcName, call, 1, "option", validImportOptions)
+	case "json_dump":
+		return checkOptionsMap(srcName, call, 1, "option", validJsonDumpOptions)
 	}
 	return nil
 }
@@ -100,4 +108,143 @@ func checkClosureArgsMatch(srcName string, call parser.Call, closureArg parser.C
 		}}
 	}
 	return nil
+}
+
+func checkDateTimeCall(srcName string, call parser.Call) []Diagnostic {
+	n := len(call.Args)
+	if n == 0 {
+		return nil
+	}
+
+	firstType := call.Args[0].Type
+	switch firstType {
+	case "float":
+		if n > 1 {
+			return []Diagnostic{{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' with a float timestamp takes only 1 argument, got %d", call.Name, n),
+			}}
+		}
+		return nil
+
+	case "str":
+		if n > 2 {
+			return []Diagnostic{{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' with a string takes 1 or 2 arguments (str, [fmt]), got %d", call.Name, n),
+			}}
+		}
+		if n == 2 && call.Args[1].Type != "" && call.Args[1].Type != "any" && call.Args[1].Type != "str" {
+			return []Diagnostic{{
+				Code:    CodeTypeMismatch,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' format argument must be str, got %s", call.Name, call.Args[1].Type),
+			}}
+		}
+		return nil
+
+	case "int":
+		if n == 1 {
+			// datetime(ts) / timeval(ts)
+			return nil
+		}
+		if n < 3 {
+			return []Diagnostic{{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' with year and month requires at least 3 arguments (year, month, day)", call.Name),
+			}}
+		}
+		if n > 7 {
+			return []Diagnostic{{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' accepts at most 7 arguments, got %d", call.Name, n),
+			}}
+		}
+
+		// args[1] (month) and args[2] (day) must be int
+		for i := 1; i <= 2; i++ {
+			t := call.Args[i].Type
+			if t != "" && t != "any" && t != "int" {
+				return []Diagnostic{{
+					Code:    CodeTypeMismatch,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: fmt.Sprintf("'%s' argument %d must be int, got %s", call.Name, i+1, t),
+				}}
+			}
+		}
+
+		// args[3..5] may be int or a trailing str zone; args[6] must be str zone
+		for i := 3; i < n; i++ {
+			t := call.Args[i].Type
+			if t == "" || t == "any" {
+				continue
+			}
+			if i == 6 {
+				if t != "str" {
+					return []Diagnostic{{
+						Code:    CodeTypeMismatch,
+						Source:  srcName,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("'%s' time zone argument must be str, got %s", call.Name, t),
+					}}
+				}
+				continue
+			}
+			if t == "str" {
+				if i != n-1 {
+					return []Diagnostic{{
+						Code:    CodeTypeMismatch,
+						Source:  srcName,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("'%s' time zone (str) must be the last argument", call.Name),
+					}}
+				}
+				continue
+			}
+			if t != "int" {
+				return []Diagnostic{{
+					Code:    CodeTypeMismatch,
+					Source:  srcName,
+					Line:    call.Line,
+					Col:     call.Col,
+					Message: fmt.Sprintf("'%s' argument %d must be int or str (time zone), got %s", call.Name, i+1, t),
+				}}
+			}
+		}
+		return nil
+	}
+
+	return nil
+}
+
+var validExportOptions = map[string]string{
+	"dump": "bool",
+}
+
+var validImportOptions = map[string]string{
+	"import_tasks": "bool",
+}
+
+var validJsonDumpOptions = map[string]string{
+	"deep":     "int",
+	"flags":    "int",
+	"beautify": "bool",
 }

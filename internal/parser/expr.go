@@ -343,7 +343,9 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 			}
 			isChained = true
 		} else if isAssign(p.peek().Kind) {
+			idx := -1
 			if ok && recv != "" {
+				idx = len(p.Props)
 				p.Props = append(p.Props, PropAccess{
 					Receiver: recv,
 					Name:     ident.Literal,
@@ -353,7 +355,10 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 				})
 			}
 			p.advance()
-			p.parseStatement()
+			valType := p.parseStatement()
+			if idx >= 0 {
+				p.Props[idx].ValueType = valType
+			}
 			return ""
 		} else {
 			if ok && recv != "" {

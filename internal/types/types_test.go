@@ -225,3 +225,132 @@ func TestIsCompatible_InlineThingShapes(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitGeneric_Nested(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		wantBase string
+		wantArgs []string
+	}{
+		{
+			name:     "list of tuple with union and any",
+			input:    "list<[(int | str | uuid), any]>",
+			wantBase: "list",
+			wantArgs: []string{"[(int | str | uuid), any]"},
+		},
+		{
+			name:     "list of inline thing shape with colon",
+			input:    "list<{a: int, b: str}>",
+			wantBase: "list",
+			wantArgs: []string{"{a: int, b: str}"},
+		},
+		{
+			name:     "dict with generic union value",
+			input:    "dict<str: list<(int | str)>>",
+			wantBase: "dict",
+			wantArgs: []string{"str", "list<(int | str)>"},
+		},
+		{
+			name:     "dict with inline thing value",
+			input:    "dict<uuid: {name: str, age: int}>",
+			wantBase: "dict",
+			wantArgs: []string{"uuid", "{name: str, age: int}"},
+		},
+		{
+			name:     "list of union with nested generic",
+			input:    "list<(str | list<int>)>",
+			wantBase: "list",
+			wantArgs: []string{"(str | list<int>)"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotBase, gotArgs := parser.SplitGeneric(tc.input)
+			if gotBase != tc.wantBase {
+				t.Fatalf("base: got %q, want %q", gotBase, tc.wantBase)
+			}
+			if len(gotArgs) != len(tc.wantArgs) {
+				t.Fatalf("args: got %v (%d), want %v (%d)", gotArgs, len(gotArgs), tc.wantArgs, len(tc.wantArgs))
+			}
+			for i := range tc.wantArgs {
+				if gotArgs[i] != tc.wantArgs[i] {
+					t.Errorf("arg[%d]: got %q, want %q", i, gotArgs[i], tc.wantArgs[i])
+				}
+			}
+		})
+	}
+}
+
+func TestIsCompatible_Nested(t *testing.T) {
+	tests := []struct {
+		name     string
+		got      string
+		expected string
+		want     bool
+	}{
+		{
+			name:     "list of pairs with uuid and str",
+			got:      "list<list<(uuid | str)>>",
+			expected: "(list<[(int | str | uuid), any]> | tuple<[(int | str | uuid), any]>)",
+			want:     true,
+		},
+		{
+			name:     "list of union pair lists",
+			got:      "list<(list<(str | int)> | list<(int | str)>)>",
+			expected: "list<[(int | str | uuid), any]>",
+			want:     true,
+		},
+		{
+			name:     "list of inline thing shapes matches",
+			got:      "list<{a: int, b: str, c: bool}>",
+			expected: "list<{a: int, b: str}>",
+			want:     true,
+		},
+		{
+			name:     "list of inline thing shapes rejects wrong field type",
+			got:      "list<{a: str, b: str}>",
+			expected: "list<{a: int, b: str}>",
+			want:     false,
+		},
+		{
+			name:     "dict with nested generic value matches",
+			got:      "dict<str: list<int>>",
+			expected: "dict<str: list<(int | str)>>",
+			want:     true,
+		},
+		{
+			name:     "dict with inline thing value matches",
+			got:      "dict<uuid: {name: str, extra: int}>",
+			expected: "dict<uuid: {name: str}>",
+			want:     true,
+		},
+		{
+			name:     "dict rejects mismatched key type",
+			got:      "dict<int: {name: str}>",
+			expected: "dict<uuid: {name: str}>",
+			want:     false,
+		},
+		{
+			name:     "nested tuple positional mismatch rejected",
+			got:      "list<[str, int]>",
+			expected: "list<[int, str]>",
+			want:     false,
+		},
+		{
+			name:     "nested tuple positional match accepted",
+			got:      "list<[int, str]>",
+			expected: "list<[int, str]>",
+			want:     true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsCompatible(tc.got, tc.expected); got != tc.want {
+				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
+			}
+		})
+	}
+}

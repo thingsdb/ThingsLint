@@ -102,7 +102,9 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 	case "replace":
 		base, _ := parser.SplitGeneric(call.Receiver)
 		if base == "datetime" || base == "timeval" {
-			return checkDateTimeReplace(srcName, call)
+			if opts := lookupParamOptions(ifaces, call, 0); opts != nil {
+				return checkOptionsMap(srcName, call, 0, "property", opts)
+			}
 		}
 		if base != "str" || len(call.Args) < 2 {
 			return nil
@@ -165,7 +167,9 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 				return nil
 			}
 		}
-		return checkThingSearch(srcName, call)
+		if opts := lookupParamOptions(ifaces, call, 1); opts != nil {
+			return checkOptionsMap(srcName, call, 1, "option", opts)
+		}
 	case "wrap":
 		base, _ := parser.SplitGeneric(call.Receiver)
 		if base != "thing" && base != "typed" {
@@ -241,112 +245,3 @@ func checkTimeUnit(srcName string, call parser.Call) []Diagnostic {
 	}
 	return nil
 }
-
-var validDateTimeReplaceFields = map[string]bool{
-	"year":   true,
-	"month":  true,
-	"day":    true,
-	"hour":   true,
-	"minute": true,
-	"second": true,
-}
-
-func checkDateTimeReplace(srcName string, call parser.Call) []Diagnostic {
-	if len(call.Args) == 0 {
-		return nil
-	}
-	t := strings.TrimSpace(call.Args[0].Type)
-	if !strings.HasPrefix(t, "{") || !strings.HasSuffix(t, "}") {
-		return nil
-	}
-	inner := strings.TrimSpace(t[1 : len(t)-1])
-	if inner == "" {
-		return nil
-	}
-
-	var diags []Diagnostic
-	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
-		idx := strings.IndexByte(entry, ':')
-		if idx < 0 {
-			continue
-		}
-		key := strings.TrimSpace(entry[:idx])
-		if key == "" {
-			continue
-		}
-		if !validDateTimeReplaceFields[key] {
-			diags = append(diags, Diagnostic{
-				Code:    CodeUnknownProperty,
-				Source:  srcName,
-				Line:    call.Line,
-				Col:     call.Col,
-				Message: fmt.Sprintf("'replace' unknown field '%s' on %s (expected one of: year, month, day, hour, minute, second)", key, call.Receiver),
-			})
-			continue
-		}
-		val := strings.TrimSpace(entry[idx+1:])
-		if val != "" && !types.IsCompatible(val, "int") {
-			diags = append(diags, Diagnostic{
-				Code:    CodeTypeMismatch,
-				Source:  srcName,
-				Line:    call.Line,
-				Col:     call.Col,
-				Message: fmt.Sprintf("'replace' field '%s' on %s: expected int, got %s", key, call.Receiver, val),
-			})
-		}
-	}
-	return diags
-}
-
-var validThingSearchOptions = map[string]bool{
-	"deep":  true,
-	"limit": true,
-}
-
-func checkThingSearch(srcName string, call parser.Call) []Diagnostic {
-	if len(call.Args) < 2 {
-		return nil
-	}
-	t := strings.TrimSpace(call.Args[1].Type)
-	if !strings.HasPrefix(t, "{") || !strings.HasSuffix(t, "}") {
-		return nil
-	}
-	inner := strings.TrimSpace(t[1 : len(t)-1])
-	if inner == "" {
-		return nil
-	}
-
-	var diags []Diagnostic
-	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
-		idx := strings.IndexByte(entry, ':')
-		if idx < 0 {
-			continue
-		}
-		key := strings.TrimSpace(entry[:idx])
-		if key == "" {
-			continue
-		}
-		if !validThingSearchOptions[key] {
-			diags = append(diags, Diagnostic{
-				Code:    CodeUnknownProperty,
-				Source:  srcName,
-				Line:    call.Line,
-				Col:     call.Col,
-				Message: fmt.Sprintf("'search' unknown option '%s' on %s (expected one of: deep, limit)", key, call.Receiver),
-			})
-			continue
-		}
-		val := strings.TrimSpace(entry[idx+1:])
-		if val != "" && !types.IsCompatible(val, "int") {
-			diags = append(diags, Diagnostic{
-				Code:    CodeTypeMismatch,
-				Source:  srcName,
-				Line:    call.Line,
-				Col:     call.Col,
-				Message: fmt.Sprintf("'search' option '%s' on %s: expected int, got %s", key, call.Receiver, val),
-			})
-		}
-	}
-	return diags
-}
-

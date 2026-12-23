@@ -43,11 +43,12 @@ type ReturnCheck struct {
 }
 
 type PropAccess struct {
-	Receiver string
-	Name     string
-	Line     int
-	Col      int
-	IsAssign bool
+	Receiver  string
+	Name      string
+	Line      int
+	Col       int
+	IsAssign  bool
+	ValueType string
 }
 
 type TypeInstKey struct {

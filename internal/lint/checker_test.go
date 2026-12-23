@@ -2480,11 +2480,11 @@ func TestCheckAll_DateTimeReplaceRules(t *testing.T) {
 		{name: "datetime.replace empty thing is valid", code: `|| { .dt.replace({}); }`},
 		{name: "datetime.replace dynamic variable is valid", code: `|| { .dt.replace(.opts); }`},
 		{name: "timeval.replace dynamic variable is valid", code: `|| { .tv.replace(.opts); }`},
-		{name: "datetime.replace typo field is rejected", code: `|| { .dt.replace({minute: 0, seond: 0}); }`, wantCode: CodeUnknownProperty, wantMsg: "'replace' unknown field 'seond' on datetime"},
-		{name: "timeval.replace unsupported field is rejected", code: `|| { .tv.replace({year: 2025, msec: 0}); }`, wantCode: CodeUnknownProperty, wantMsg: "'replace' unknown field 'msec' on timeval"},
+		{name: "datetime.replace typo field is rejected", code: `|| { .dt.replace({minute: 0, seond: 0}); }`, wantCode: CodeUnknownProperty, wantMsg: "'replace' unknown property 'seond' on datetime"},
+		{name: "timeval.replace unsupported field is rejected", code: `|| { .tv.replace({year: 2025, msec: 0}); }`, wantCode: CodeUnknownProperty, wantMsg: "'replace' unknown property 'msec' on timeval"},
 		{name: "custom type replace method is untouched", code: `|| { .custom.replace({seond: 0}); }`},
-		{name: "datetime.replace non-int field value is rejected", code: `|| { .dt.replace({minute: '0'}); }`, wantCode: CodeTypeMismatch, wantMsg: "'replace' field 'minute' on datetime: expected int, got str"},
-		{name: "timeval.replace bool field value is rejected", code: `|| { .tv.replace({year: true}); }`, wantCode: CodeTypeMismatch, wantMsg: "'replace' field 'year' on timeval: expected int, got bool"},
+		{name: "datetime.replace non-int field value is rejected", code: `|| { .dt.replace({minute: '0'}); }`, wantCode: CodeTypeMismatch, wantMsg: "'replace' property 'minute' on datetime: expected int, got str"},
+		{name: "timeval.replace bool field value is rejected", code: `|| { .tv.replace({year: true}); }`, wantCode: CodeTypeMismatch, wantMsg: "'replace' property 'year' on timeval: expected int, got bool"},
 	}
 
 	for _, tc := range tests {
@@ -2790,6 +2790,396 @@ func TestCheckAll_TaskAndFutClosureArity(t *testing.T) {
 			}
 			for _, d := range diags {
 				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_DateTimeAndTimeval(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"ts_f": "float",
+				"ts_i": "int",
+				"s":    "str",
+				"anyv": "any",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		// --- 0 args ---
+		{
+			name: "datetime() with no args is valid",
+			code: `|| { datetime(); }`,
+		},
+		{
+			name: "timeval() with no args is valid",
+			code: `|| { timeval(); }`,
+		},
+
+		// --- float overload ---
+		{
+			name: "datetime(float) is valid",
+			code: `|| { datetime(1607609782.5); }`,
+		},
+		{
+			name:     "datetime(float) rejects extra argument",
+			code:     `|| { datetime(.ts_f, 'UTC'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'datetime' with a float timestamp takes only 1 argument, got 2",
+		},
+
+		// --- str overload ---
+		{
+			name: "datetime(str) is valid",
+			code: `|| { datetime('1978-08-07T13:30:00Z'); }`,
+		},
+		{
+			name: "datetime(str, fmt) is valid",
+			code: `|| { datetime('2013 37', '%Y %j'); }`,
+		},
+		{
+			name: "timeval(str, fmt) is valid",
+			code: `|| { timeval('2013 37', '%Y %j'); }`,
+		},
+		{
+			name:     "datetime(str) rejects more than 2 arguments",
+			code:     `|| { datetime('2020-09-14', '%Y-%m-%d', 'UTC'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'datetime' with a string takes 1 or 2 arguments (str, [fmt]), got 3",
+		},
+		{
+			name:     "datetime(str, int) rejects non-str format",
+			code:     `|| { datetime('2020-09-14', 42); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'datetime' format argument must be str, got int",
+		},
+
+		// --- int / (year, month, day, ...) overload ---
+		{
+			name: "datetime(int) unix timestamp is valid",
+			code: `|| { datetime(1607609782); }`,
+		},
+		{
+			name:     "datetime(int, int) missing day is rejected",
+			code:     `|| { datetime(2020, 9); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "'datetime' with year and month requires at least 3 arguments (year, month, day)",
+		},
+		{
+			name: "datetime(y, m, d) is valid",
+			code: `|| { datetime(2020, 9, 14); }`,
+		},
+		{
+			name: "datetime(y, m, d, h) is valid",
+			code: `|| { datetime(2013, 2, 6, 12); }`,
+		},
+		{
+			name: "datetime(y, m, d, zone) is valid",
+			code: `|| { datetime(2013, 2, 6, 'Europe/Amsterdam'); }`,
+		},
+		{
+			name: "datetime(y, m, d, h, zone) is valid",
+			code: `|| { datetime(2013, 2, 6, 13, 'Europe/Amsterdam'); }`,
+		},
+		{
+			name: "datetime(y, m, d, h, min, zone) is valid",
+			code: `|| { datetime(2013, 2, 6, 13, 30, 'UTC'); }`,
+		},
+		{
+			name: "datetime(y, m, d, h, min, sec, zone) is valid",
+			code: `|| { datetime(2013, 2, 6, 13, 30, 45, 'UTC'); }`,
+		},
+		{
+			name: "datetime with dynamic any arg is skipped",
+			code: `|| { datetime(2013, 2, 6, .anyv); }`,
+		},
+		{
+			name:     "datetime(y, m, d, zone, h) rejects zone before last arg",
+			code:     `|| { datetime(2020, 9, 14, 'UTC', 12); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'datetime' time zone (str) must be the last argument",
+		},
+		{
+			name:     "datetime(y, str, d) rejects non-int month",
+			code:     `|| { datetime(2020, '09', 14); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'datetime' argument 2 must be int, got str",
+		},
+		{
+			name:     "datetime(y, m, d, h, min, sec, int) rejects non-str 7th arg",
+			code:     `|| { datetime(2020, 9, 14, 12, 30, 45, 99); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'datetime' time zone argument must be str, got int",
+		},
+		{
+			name:     "timeval(y, m, d, zone, h) rejects zone before last arg",
+			code:     `|| { timeval(2020, 9, 14, 'UTC', 12); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'timeval' time zone (str) must be the last argument",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_Dict(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"pairs": "list",
+				"anyv":  "any",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "dict() with no args is valid",
+			code: `|| { dict(); }`,
+		},
+		{
+			name: "dict() with empty list is valid",
+			code: `|| { dict([]); }`,
+		},
+		{
+			name: "dict() with uuid keys is valid",
+			code: `|| {
+				dict([
+					[uuid(), "Iris"],
+					[uuid(), "Fleur"],
+					[uuid(), "Fenna"],
+					[uuid(), "Nissa"],
+				]);
+			}`,
+		},
+		{
+			name: "dict() with str and int keys is valid",
+			code: `|| { dict([["a", 1], [2, "b"]]); }`,
+		},
+		{
+			name: "dict() with dynamic list variable is valid",
+			code: `|| { dict(.pairs); }`,
+		},
+		{
+			name: "dict() with dynamic any variable is valid",
+			code: `|| { dict(.anyv); }`,
+		},
+		{
+			name:     "dict() rejects non-list/tuple argument",
+			code:     `|| { dict(42); }`,
+			wantCode: CodeTypeMismatch,
+		},
+		{
+			name:     "dict() rejects extra argument",
+			code:     `|| { dict([], []); }`,
+			wantCode: CodeWrongArity,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_EnumInfoMpdataLoad(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"s": "str",
+				"i": "int",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid field access on enum_info().load()",
+			code: `|| {
+				info = enum_info('Color').load();
+				.s = info.name;
+				.i = info.enum_id;
+				.i = info.created_at;
+				.s = info.default;
+			}`,
+		},
+		{
+			name: "modified_at is (int | nil)",
+			code: `|| {
+				info = enum_info('Color').load();
+				m = info.modified_at;
+				is_nil(m) ? 0 : m;
+			}`,
+		},
+		{
+			name: "nested methods and members are accessible",
+			code: `|| {
+				info = enum_info('Color').load();
+				info.members;
+				info.methods;
+			}`,
+		},
+		{
+			name: "unknown property on enum_info().load() is rejected",
+			code: `|| {
+				info = enum_info('Color').load();
+				info.does_not_exist;
+			}`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "does_not_exist",
+		},
+		{
+			name: "type mismatch assigning str field to int",
+			code: `|| {
+				info = enum_info('Color').load();
+				.i = info.name;
+			}`,
+			wantCode: CodeTypeMismatch,
+		},
+		{
+			name: "enum_info rejects non-str argument",
+			code: `|| {
+				enum_info(42);
+			}`,
+			wantCode: CodeTypeMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_EnumsInfoMpdataMapLoad(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"names": "list<str>",
+				"ids":   "list<int>",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid map over enums_info().load().name",
+			code: `|| {
+				.names = enums_info().map(|mp| mp.load().name);
+				.ids = enums_info().map(|mp| mp.load().enum_id);
+			}`,
+		},
+		{
+			name: "typo property namee on enums_info().map(|mp| mp.load().namee)",
+			code: `|| {
+				enums_info().map(|mp| mp.load().namee);
+			}`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "namee",
+		},
+		{
+			name: "type mismatch assigning mapped str names to list<int>",
+			code: `|| {
+				.ids = enums_info().map(|mp| mp.load().name);
+			}`,
+			wantCode: CodeTypeMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
 					return
 				}
 			}

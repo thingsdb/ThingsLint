@@ -20,14 +20,11 @@ func SplitGeneric(typ string) (base string, args []string) {
 	}
 	base = strings.TrimSpace(typ[:lt])
 	inner := typ[lt+1 : gt]
-	sep := ","
-	if strings.Contains(inner, ":") {
-		sep = ":"
+	sep := byte(',')
+	if parts := SplitOnTopLevel(inner, ':'); len(parts) > 1 {
+		return base, parts
 	}
-	for _, part := range strings.Split(inner, sep) {
-		args = append(args, strings.TrimSpace(part))
-	}
-	return base, args
+	return base, SplitOnTopLevel(inner, sep)
 }
 
 func SplitOnTopLevel(s string, sep byte) []string {
@@ -147,6 +144,15 @@ func narrowMethodReturn(recv, method string, args []CallArg) string {
 
 	case (base == "list" || base == "tuple") && method == "map_type" && len(args) >= 1 && args[0].Literal != "":
 		return "list<" + args[0].Literal + ">" // tuple also return a list
+
+	case (base == "list" || base == "tuple" || base == "dict" || base == "set" || base == "thing" || base == "typed") && method == "map" && len(args) >= 1:
+		ret := args[0].ClosureReturn
+		if ret == "" || ret == "any" {
+			ret = closureReturnType(args[0].Type)
+		}
+		if ret != "" && ret != "any" {
+			return "list<" + ret + ">" // tuple, dict, set, thing, typed also return a list
+		}
 
 	case (base == "list" || base == "tuple") && method == "reduce":
 		if len(args) >= 2 && args[1].Type != "" && args[1].Type != "any" {

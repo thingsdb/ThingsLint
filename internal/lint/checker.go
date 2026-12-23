@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
@@ -105,6 +106,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				case "filter":
 					return recv
 				}
+			case "mpdata":
+				if name == "load" {
+					return args[0]
+				}
 			}
 		}
 		if len(args) == 2 && base == "dict" {
@@ -158,8 +163,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 
 	for _, prop := range p.Props {
+		propType, ok := lookupProp(ifaces, prop.Receiver, prop.Name)
 		if prop.Receiver == "$root" {
-			if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
+			if !ok {
 				diags = append(diags, Diagnostic{
 					Code:    CodeUnknownProperty,
 					Source:  src.Name,
@@ -167,9 +173,18 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Col:     prop.Col,
 					Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
 				})
+			} else if prop.IsAssign && prop.ValueType != "" && propType != "" && !types.IsCompatible(prop.ValueType, propType) {
+				diags = append(diags, Diagnostic{
+					Code:    CodeTypeMismatch,
+					Source:  src.Name,
+					Line:    prop.Line,
+					Col:     prop.Col,
+					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on root thing", prop.ValueType, prop.Name, propType),
+				})
 			}
 			continue
 		}
+
 		base := prop.Receiver
 		if idx := strings.IndexByte(base, '<'); idx >= 0 {
 			base = base[:idx]
@@ -191,7 +206,8 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if !isKnown {
 			continue
 		}
-		if _, ok := lookupProp(ifaces, prop.Receiver, prop.Name); !ok {
+
+		if !ok {
 			diags = append(diags, Diagnostic{
 				Code:    CodeUnknownProperty,
 				Source:  src.Name,
@@ -199,14 +215,24 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				Col:     prop.Col,
 				Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, prop.Receiver),
 			})
-		} else if prop.IsAssign && isReadOnlyProp(ifaces, prop.Receiver, prop.Name) {
-			diags = append(diags, Diagnostic{
-				Code:    CodeReadOnlyAssign,
-				Source:  src.Name,
-				Line:    prop.Line,
-				Col:     prop.Col,
-				Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
-			})
+		} else if prop.IsAssign {
+			if isReadOnlyProp(ifaces, prop.Receiver, prop.Name) {
+				diags = append(diags, Diagnostic{
+					Code:    CodeReadOnlyAssign,
+					Source:  src.Name,
+					Line:    prop.Line,
+					Col:     prop.Col,
+					Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
+				})
+			} else if prop.ValueType != "" && propType != "" && !types.IsCompatible(prop.ValueType, propType) {
+				diags = append(diags, Diagnostic{
+					Code:    CodeTypeMismatch,
+					Source:  src.Name,
+					Line:    prop.Line,
+					Col:     prop.Col,
+					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", prop.ValueType, prop.Name, propType, prop.Receiver),
+				})
+			}
 		}
 	}
 
@@ -476,4 +502,75 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 
 	return diags
+}
+func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string, valid map[string]string) []Diagnostic {
+	if len(call.Args) <= argIdx {
+		return nil
+	}
+	t := strings.TrimSpace(call.Args[argIdx].Type)
+	if !strings.HasPrefix(t, "{") || !strings.HasSuffix(t, "}") {
+		return nil
+	}
+	inner := strings.TrimSpace(t[1 : len(t)-1])
+	if inner == "" {
+		return nil
+	}
+
+	var diags []Diagnostic
+	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
+		key, val, ok := strings.Cut(entry, ":")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		if key == "" {
+			continue
+		}
+		expectedType, ok := valid[key]
+		if !ok {
+			keys := make([]string, 0, len(valid))
+			for k := range valid {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			diags = append(diags, Diagnostic{
+				Code:    CodeUnknownProperty,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' unknown %s '%s' on %s (expected one of: %s)", call.Name, label, key, call.Receiver, strings.Join(keys, ", ")),
+			})
+			continue
+		}
+		val = strings.TrimSpace(val)
+		if val != "" && !types.IsCompatible(val, expectedType) {
+			diags = append(diags, Diagnostic{
+				Code:    CodeTypeMismatch,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'%s' %s '%s' on %s: expected %s, got %s", call.Name, label, key, call.Receiver, expectedType, val),
+			})
+		}
+	}
+	return diags
+}
+
+func lookupParamOptions(ifaces *schema.Interfaces, call parser.Call, argIdx int) map[string]string {
+	var params []schema.Param
+	if call.IsMethod {
+		if m := lookupMethod(ifaces, call.Receiver, call.Name); m != nil {
+			params = m.Params
+		}
+	} else if fn := ifaces.Builtins.Functions[call.Name]; fn != nil {
+		params = fn.Params
+	}
+	if len(params) <= argIdx {
+		return nil
+	}
+	fields, ok := types.ParseInlineThingFields(params[argIdx].Type)
+	if !ok {
+		return nil
+	}
+	return fields
 }

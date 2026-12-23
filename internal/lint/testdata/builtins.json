@@ -23,6 +23,80 @@
       "WPO": "int"
     },
     "functions": {
+      "alt_raise": {
+        "kind": "builtin_function",
+        "name": "alt_raise",
+        "params": [
+          {
+            "name": "statement",
+            "type": "any"
+          },
+          {
+            "name": "error_code",
+            "type": "int"
+          },
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "any",
+        "wse": false
+      },
+      "ano": {
+        "kind": "builtin_function",
+        "name": "ano",
+        "params": [
+          {
+            "name": "value",
+            "type": "(thing | typed)"
+          }
+        ],
+        "returns": "anonymous",
+        "wse": false
+      },
+      "assert": {
+        "kind": "builtin_function",
+        "name": "assert",
+        "params": [
+          {
+            "name": "statement",
+            "type": "any"
+          },
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": false
+      },
+      "base64_decode": {
+        "kind": "builtin_function",
+        "name": "base64_decode",
+        "params": [
+          {
+            "name": "encoded",
+            "type": "(str | bytes)"
+          }
+        ],
+        "returns": "bytes",
+        "wse": false
+      },
+      "base64_encode": {
+        "kind": "builtin_function",
+        "name": "base64_encode",
+        "params": [
+          {
+            "name": "data",
+            "type": "(str | bytes)"
+          }
+        ],
+        "returns": "str",
+        "wse": false
+      },
       "bool": {
         "kind": "builtin_function",
         "name": "bool",
@@ -34,6 +108,236 @@
           }
         ],
         "returns": "bool",
+        "wse": false
+      },
+      "bytes": {
+        "kind": "builtin_function",
+        "name": "bytes",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(str | bytes | mpdata | uuid | enum)"
+          }
+        ],
+        "returns": "bytes",
+        "wse": false
+      },
+      "change_id": {
+        "kind": "builtin_function",
+        "name": "change_id",
+        "params": [],
+        "returns": "(int | nil)",
+        "wse": false
+      },
+      "closure": {
+        "kind": "builtin_function",
+        "name": "closure",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "closure",
+        "wse": false
+      },
+      "commit": {
+        "kind": "builtin_function",
+        "name": "commit",
+        "params": [
+          {
+            "name": "message",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": false
+      },
+      "datetime": {
+        "kind": "builtin_function",
+        "name": "datetime",
+        "params": [
+          {
+            "name": "ts_or_str_or_year",
+            "optional": true,
+            "type": "(int | float | str)"
+          },
+          {
+            "name": "fmt_or_month",
+            "optional": true,
+            "type": "(str | int)"
+          },
+          {
+            "name": "day",
+            "optional": true,
+            "type": "int"
+          },
+          {
+            "name": "hour_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "minute_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "second_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "zone",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "datetime",
+        "wse": false
+      },
+      "deep": {
+        "kind": "builtin_function",
+        "name": "deep",
+        "params": [
+          {
+            "name": "deep",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "int",
+        "wse": false
+      },
+      "del_enum": {
+        "kind": "builtin_function",
+        "name": "del_enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "del_type": {
+        "kind": "builtin_function",
+        "name": "del_type",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "dict": {
+        "kind": "builtin_function",
+        "name": "dict",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(list<[(int | str | uuid), any]> | tuple<[(int | str | uuid), any]>)"
+          }
+        ],
+        "returns": "dict",
+        "wse": false
+      },
+      "enum": {
+        "kind": "builtin_function",
+        "name": "enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          },
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(int | float | str | bytes | thing | typed)"
+          }
+        ],
+        "returns": "enum",
+        "wse": false
+      },
+      "enum_info": {
+        "kind": "builtin_function",
+        "name": "enum_info",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>",
+        "wse": false
+      },
+      "enum_map": {
+        "kind": "builtin_function",
+        "name": "enum_map",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "thing<(int | float | str | bytes | thing | typed)>",
+        "wse": false
+      },
+      "enums_info": {
+        "kind": "builtin_function",
+        "name": "enums_info",
+        "params": [],
+        "returns": "list<mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>>",
+        "wse": false
+      },
+      "err": {
+        "kind": "builtin_function",
+        "name": "err",
+        "params": [
+          {
+            "name": "error_code",
+            "optional": true,
+            "type": "int"
+          },
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "error",
+        "wse": false
+      },
+      "export": {
+        "kind": "builtin_function",
+        "name": "export",
+        "params": [
+          {
+            "name": "options",
+            "optional": true,
+            "type": "{dump?: bool}"
+          }
+        ],
+        "returns": "(str | bytes)",
+        "wse": false
+      },
+      "float": {
+        "kind": "builtin_function",
+        "name": "float",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(int | float | bool | datetime | timeval | str | error | enum )"
+          }
+        ],
+        "returns": "float",
         "wse": false
       },
       "fut": {
@@ -71,6 +375,30 @@
         "returns": "future",
         "wse": false
       },
+      "has_enum": {
+        "kind": "builtin_function",
+        "name": "has_enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "has_type": {
+        "kind": "builtin_function",
+        "name": "has_type",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
       "has_var": {
         "kind": "builtin_function",
         "name": "has_var",
@@ -81,6 +409,49 @@
           }
         ],
         "returns": "bool",
+        "wse": false
+      },
+      "history_enabled": {
+        "kind": "builtin_function",
+        "name": "history_enabled",
+        "params": [
+          {
+            "name": "scope",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "bool",
+        "wse": false
+      },
+      "import": {
+        "kind": "builtin_function",
+        "name": "import",
+        "params": [
+          {
+            "name": "data",
+            "type": "bytes"
+          },
+          {
+            "name": "options",
+            "optional": true,
+            "type": "{import_tasks?: bool}"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "int": {
+        "kind": "builtin_function",
+        "name": "int",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(int | float | bool | datetime | timeval | str | error | enum)"
+          }
+        ],
+        "returns": "int",
         "wse": false
       },
       "is_array": {
@@ -467,6 +838,23 @@
         "returns": "bool",
         "wse": false
       },
+      "json_dump": {
+        "kind": "builtin_function",
+        "name": "json_dump",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          },
+          {
+            "name": "options",
+            "optional": true,
+            "type": "{deep?: int, flags?: int, beautify?: bool}"
+          }
+        ],
+        "returns": "str",
+        "wse": false
+      },
       "str": {
         "kind": "builtin_function",
         "name": "str",
@@ -501,6 +889,49 @@
         ],
         "returns": "task",
         "wse": true
+      },
+      "timeval": {
+        "kind": "builtin_function",
+        "name": "timeval",
+        "params": [
+          {
+            "name": "ts_or_str_or_year",
+            "optional": true,
+            "type": "(int | float | str)"
+          },
+          {
+            "name": "fmt_or_month",
+            "optional": true,
+            "type": "(str | int)"
+          },
+          {
+            "name": "day",
+            "optional": true,
+            "type": "int"
+          },
+          {
+            "name": "hour_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "minute_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "second_or_zone",
+            "optional": true,
+            "type": "(int | str)"
+          },
+          {
+            "name": "zone",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "timeval",
+        "wse": false
       },
       "uuid": {
         "kind": "builtin_function",
@@ -663,7 +1094,7 @@
             "params": [
               {
                 "name": "values",
-                "type": "(thing | typed)"
+                "type": "{year?: int, month?: int, day?: int, hour?: int, minute?: int, second?: int}"
               }
             ],
             "returns": "datetime",
@@ -1411,7 +1842,7 @@
             "name": "restriction",
             "owner": "list",
             "params": [],
-            "returns": "(str | nil))",
+            "returns": "(str | nil)",
             "wse": false
           },
           "reverse": {
@@ -1541,7 +1972,7 @@
             "name": "load",
             "owner": "mpdata",
             "params": [],
-            "returns": "(nil | int | bool | float | str | thing | list)",
+            "returns": "(nil | int | bool | float | str | bytes | thing | list)",
             "wse": false
           }
         },
@@ -2246,7 +2677,7 @@
                 "type": "int"
               }
             ],
-            "returns": "thing<T>",
+            "returns": "thing<V>",
             "wse": false
           },
           "each": {
@@ -2290,7 +2721,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "thing<T>",
+            "returns": "thing<V>",
             "wse": false
           },
           "get": {
@@ -2308,7 +2739,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
+            "returns": "(V | any)",
             "wse": false
           },
           "has": {
@@ -2376,7 +2807,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<T>",
+            "returns": "list<V>",
             "wse": true
           },
           "ren": {
@@ -2429,7 +2860,7 @@
               {
                 "name": "options",
                 "optional": true,
-                "type": "{deep: int, limit: int}"
+                "type": "{deep?: int, limit?: int}"
               }
             ],
             "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
@@ -2470,7 +2901,7 @@
             "name": "values",
             "owner": "thing",
             "params": [],
-            "returns": "list<T>",
+            "returns": "list<V>",
             "wse": false
           },
           "vmap": {
@@ -2557,7 +2988,7 @@
             "params": [
               {
                 "name": "values",
-                "type": "(thing | typed)"
+                "type": "{year?: int, month?: int, day?: int, hour?: int, minute?: int, second?: int}"
               }
             ],
             "returns": "timeval",
@@ -2923,7 +3354,7 @@
             "name": "restriction",
             "owner": "tuple",
             "params": [],
-            "returns": "(str | nil))",
+            "returns": "(str | nil)",
             "wse": false
           },
           "reverse": {
@@ -3159,7 +3590,7 @@
               {
                 "name": "options",
                 "optional": true,
-                "type": "{deep: int, limit: int}"
+                "type": "{deep?: int, limit?: int}"
               }
             ],
             "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
@@ -3195,7 +3626,7 @@
             "name": "values",
             "owner": "typed",
             "params": [],
-            "returns": "list<T>",
+            "returns": "list",
             "wse": false
           },
           "vmap": {
@@ -3235,7 +3666,16 @@
       },
       "wrap": {
         "kind": "builtin_type",
-        "methods": {},
+        "methods": {
+          "unwrap": {
+            "kind": "method",
+            "name": "unwrap",
+            "owner": "wrap",
+            "params": [],
+            "returns": "(thing | typed)",
+            "wse": false
+          }
+        },
         "name": "wrap"
       }
     }

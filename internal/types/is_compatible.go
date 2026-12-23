@@ -42,19 +42,42 @@ func IsCompatible(got, expected string) bool {
 	}
 
 	// Inline thing shape: {day: int, hour: int, ...}
-	if isInlineThing(expected) {
+	if IsInlineThing(expected) {
 		// An untyped thing literal (e.g. {}) or generic thing is compatible.
 		if got == "thing" {
 			return true
 		}
-		if isInlineThing(got) {
+		if IsInlineThing(got) {
 			return isInlineThingCompatible(got, expected)
 		}
 		return false
 	}
-	if isInlineThing(got) && expected == "thing" {
+	if IsInlineThing(got) && expected == "thing" {
 		return true
 	}
+
+	// Tuple/pair shape: [(int | str | uuid), any]
+	if isInlineArr(expected) {
+		if got == "list" || got == "tuple" {
+			return true
+		}
+		if isInlineArr(got) {
+			return isInlineArrCompatible(got, expected)
+		}
+		// Inline literals like [uuid(), "Iris"] are currently inferred as
+		// list<(uuid | str)>. Check that the element type is compatible with
+		// the expected union of tuple element types.
+		if base, args := parser.SplitGeneric(got); (base == "list" || base == "tuple") && len(args) == 1 {
+			expElems := parser.SplitOnTopLevel(expected[1:len(expected)-1], ',')
+			if len(expElems) == 0 {
+				return true
+			}
+			expUnion := "(" + strings.Join(expElems, " | ") + ")"
+			return IsCompatible(args[0], expUnion)
+		}
+		return false
+	}
+
 	if expected == "closure" && strings.HasPrefix(got, "closure(") {
 		return true
 	}
@@ -99,16 +122,28 @@ func isParenUnion(s string) bool {
 	return true
 }
 
-func isInlineThing(s string) bool {
+func IsInlineThing(s string) bool {
 	return len(s) >= 2 && s[0] == '{' && s[len(s)-1] == '}'
 }
-
+func LookupInlineThingField(s, field string) (string, bool) {
+	fields := parseInlineThingFields(strings.TrimSpace(s))
+	t, ok := fields[field]
+	return t, ok
+}
 func isInlineThingCompatible(got, expected string) bool {
 	gotFields := parseInlineThingFields(got)
 	expFields := parseInlineThingFields(expected)
 	for k, expType := range expFields {
+		optional := strings.HasSuffix(k, "?")
+		k = strings.TrimSuffix(k, "?")
 		gotType, ok := gotFields[k]
-		if !ok || !IsCompatible(gotType, expType) {
+		if !ok {
+			if optional {
+				continue
+			}
+			return false
+		}
+		if !IsCompatible(gotType, expType) {
 			return false
 		}
 	}
@@ -129,4 +164,22 @@ func parseInlineThingFields(s string) map[string]string {
 		fields[strings.TrimSpace(key)] = strings.TrimSpace(val)
 	}
 	return fields
+}
+
+func isInlineArr(s string) bool {
+	return len(s) >= 2 && s[0] == '[' && s[len(s)-1] == ']'
+}
+
+func isInlineArrCompatible(got, expected string) bool {
+	gotElems := parser.SplitOnTopLevel(strings.TrimSpace(got[1:len(got)-1]), ',')
+	expElems := parser.SplitOnTopLevel(strings.TrimSpace(expected[1:len(expected)-1]), ',')
+	if len(gotElems) != len(expElems) {
+		return false
+	}
+	for i := range expElems {
+		if !IsCompatible(gotElems[i], expElems[i]) {
+			return false
+		}
+	}
+	return true
 }
