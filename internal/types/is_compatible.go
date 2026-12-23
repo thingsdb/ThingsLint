@@ -24,14 +24,6 @@ func IsCompatible(got, expected string) bool {
 	}
 
 	// Unwrap parenthesized unions: (A | B | C)
-	if isParenUnion(expected) {
-		for _, part := range parser.SplitOnTopLevel(expected[1:len(expected)-1], '|') {
-			if IsCompatible(got, part) {
-				return true
-			}
-		}
-		return false
-	}
 	if isParenUnion(got) {
 		for _, part := range parser.SplitOnTopLevel(got[1:len(got)-1], '|') {
 			if !IsCompatible(part, expected) {
@@ -39,6 +31,14 @@ func IsCompatible(got, expected string) bool {
 			}
 		}
 		return true
+	}
+	if isParenUnion(expected) {
+		for _, part := range parser.SplitOnTopLevel(expected[1:len(expected)-1], '|') {
+			if IsCompatible(got, part) {
+				return true
+			}
+		}
+		return false
 	}
 
 	// Literals
