@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
@@ -29,6 +30,10 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkModEnum(srcName, call)
 	case "mod_type":
 		return checkModType(ifaces, srcName, call)
+	case "new":
+		return checkNew(srcName, call)
+	case "new_type":
+		return checkNewType(srcName, call)
 	}
 	return nil
 }
@@ -482,4 +487,56 @@ func relTargetType(fieldType string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func checkNew(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) == 0 || call.Args[0].Literal == "" {
+		return nil // dynamic type name, e.g. new(tp)
+	}
+	typeName := call.Args[0].Literal
+	suggestion := typeName + "{}"
+	if len(call.Args) >= 2 {
+		suggestion = typeName + "{...}"
+	}
+	return []Diagnostic{
+		{
+			Code:    CodePreferDirectSyntax,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("avoid 'new(%q, ...)' with a string literal; use '%s' instead", typeName, suggestion),
+		},
+	}
+}
+
+var typeNameRe = regexp.MustCompile(`^[A-Z_][A-Za-z0-9_]{0,254}$`)
+
+func checkNewType(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) == 0 || call.Args[0].Literal == "" {
+		return nil // dynamic name variable
+	}
+	name := call.Args[0].Literal
+	if typeNameRe.MatchString(name) {
+		return nil
+	}
+
+	var reason string
+	switch {
+	case len(name) > 255:
+		reason = "must be at most 255 characters"
+	case name[0] >= 'a' && name[0] <= 'z':
+		reason = "cannot start with a lowercase letter"
+	default:
+		reason = "must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'"
+	}
+
+	return []Diagnostic{
+		{
+			Code:    CodeInvalidName,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("'new_type' invalid type name %q: %s", name, reason),
+		},
+	}
 }

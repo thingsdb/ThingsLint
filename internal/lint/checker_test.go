@@ -3547,3 +3547,148 @@ func TestCheckAll_ModType(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_New(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"tp": "str",
+			},
+		},
+		"T": {
+			Fields: map[string]string{
+				"name": "str",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "dynamic type name is allowed",
+			code: `|| {
+				new(.tp);
+				new(.tp, {name: 'iris'});
+			}`,
+		},
+		{
+			name:     "new with string literal only suggests T{}",
+			code:     `|| { new('T'); }`,
+			wantCode: CodePreferDirectSyntax,
+			wantMsg:  "avoid 'new(\"T\", ...)' with a string literal; use 'T{}' instead",
+		},
+		{
+			name:     "new with string literal and init suggests T{...}",
+			code:     `|| { new('T', {name: 'iris'}); }`,
+			wantCode: CodePreferDirectSyntax,
+			wantMsg:  "avoid 'new(\"T\", ...)' with a string literal; use 'T{...}' instead",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_NewType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"tp": "str",
+			},
+		},
+	}
+
+	tooLong := strings.Repeat("A", 256)
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid type names and optional flags",
+			code: `|| {
+				new_type('User');
+				new_type('_Internal2');
+				new_type('Item', 1);
+				new_type(.tp);
+			}`,
+		},
+		{
+			name:     "lowercase start is rejected",
+			code:     `|| { new_type('user'); }`,
+			wantCode: CodeInvalidName,
+			wantMsg:  `'new_type' invalid type name "user": cannot start with a lowercase letter`,
+		},
+		{
+			name:     "digit start is rejected",
+			code:     `|| { new_type('1User'); }`,
+			wantCode: CodeInvalidName,
+			wantMsg:  `'new_type' invalid type name "1User": must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'`,
+		},
+		{
+			name:     "invalid character is rejected",
+			code:     `|| { new_type('User-Name'); }`,
+			wantCode: CodeInvalidName,
+			wantMsg:  `'new_type' invalid type name "User-Name": must start with A-Z or '_' and contain only A-Z, a-z, 0-9, or '_'`,
+		},
+		{
+			name:     "name longer than 255 characters is rejected",
+			code:     `|| { new_type('` + tooLong + `'); }`,
+			wantCode: CodeInvalidName,
+			wantMsg:  "must be at most 255 characters",
+		},
+		{
+			name:     "non-int flags is rejected",
+			code:     `|| { new_type('User', 'WPO'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'new_type' argument 2 (flags): expected int, got str",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

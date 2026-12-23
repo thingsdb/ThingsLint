@@ -1011,7 +1011,7 @@
           }
         ],
         "returns": "nil",
-        "wse": false
+        "wse": true
       },
       "mod_type": {
         "kind": "builtin_function",
@@ -1041,7 +1041,41 @@
           }
         ],
         "returns": "nil",
+        "wse": true
+      },
+      "new": {
+        "kind": "builtin_function",
+        "name": "new",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          },
+          {
+            "name": "init",
+            "optional": true,
+            "type": "(thing | typed)"
+          }
+        ],
+        "returns": "typed",
         "wse": false
+      },
+      "new_type": {
+        "kind": "builtin_function",
+        "name": "new_type",
+        "params": [
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "flags",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "str",
+        "wse": true
       },
       "pow": {
         "kind": "builtin_function",

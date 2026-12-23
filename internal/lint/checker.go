@@ -33,6 +33,8 @@ const (
 	CodeClosureArityMismatch = "closure-arity-mismatch"
 	CodeDeprecated           = "deprecated"
 	CodeModTypeSchema        = "mod-type-schema"
+	CodePreferDirectSyntax   = "prefer-direct-syntax"
+	CodeInvalidName          = "invalid-name"
 )
 
 type Diagnostic struct {
