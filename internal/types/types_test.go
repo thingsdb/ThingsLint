@@ -354,3 +354,27 @@ func TestIsCompatible_Nested(t *testing.T) {
 		})
 	}
 }
+
+func TestIsCompatible_Unions(t *testing.T) {
+	tests := []struct {
+		name     string
+		got      string
+		expected string
+		want     bool
+	}{
+		{"different whitespace", "(User | nil)", "(User|nil)", true},
+		{"reordered members", "(nil | User)", "(User|nil)", true},
+		{"subset union", "(User | nil)", "(User | Group | nil)", true},
+		{"exact match with spaces", "(User | nil)", "(User | nil)", true},
+		{"wider got union rejected", "(User | Group | nil)", "(User | nil)", false},
+		{"disjoint union rejected", "(Group | nil)", "(User | nil)", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsCompatible(tc.got, tc.expected); got != tc.want {
+				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
+			}
+		})
+	}
+}
