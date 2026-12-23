@@ -377,7 +377,7 @@ func TestCheckAll_VariadicPush(t *testing.T) {
 		if strings.Contains(d.Message, "'push' expects at least 1 argument(s), got 0") {
 			gotTooFew = true
 		}
-		if strings.Contains(d.Message, "'push' argument 2") && strings.Contains(d.Message, "str") {
+		if strings.Contains(d.Message, "'push' argument 2") && strings.Contains(d.Message, "'two'") {
 			gotWrongType = true
 		}
 	}
@@ -1158,7 +1158,7 @@ func TestCheckAll_TypeAndEnumCalls(t *testing.T) {
 		{name: "type cast from int", code: `u = User(42); u.name;`},
 		{name: "type cast from thing", code: `u = User({name: "Alice"}); u.name;`},
 		{name: "type return inference catches unknown property", code: `u = User(); u.missing;`, wantSub: "unknown property 'missing' on type 'User'"},
-		{name: "type cast rejects invalid arg type", code: `User("bad");`, wantSub: "'User' argument 1 (value): expected (thing | int), got str"},
+		{name: "type cast rejects invalid arg type", code: `User("bad");`, wantSub: "'User' argument 1 (value): expected (thing | int), got 'bad'"},
 		{name: "enum default constructor", code: `Role();`},
 		{name: "enum cast from str", code: `Role("admin");`},
 		{name: "enum rejects too many args", code: `Role(1, 2);`, wantSub: "'Role' expects 0 to 1 argument(s), got 2"},
@@ -1302,7 +1302,7 @@ func TestCheckAll_ClosureVariables(t *testing.T) {
 		{name: "local typed closure variable rejects extra arg", src: schema.Source{Name: "test.ti", Code: "greet = |name: str| -> (str) `Hello {name}`; greet(\"Iris\", \"Bob\");"}, wantSub: "'greet' expects 1 argument(s), got 2"},
 		{name: "local zero-arg closure variable is callable", src: schema.Source{Name: "test.ti", Code: "ping = || 1; ping();"}},
 		{name: "local zero-arg closure variable rejects unexpected arg", src: schema.Source{Name: "test.ti", Code: "ping = || 1; ping(42);"}, wantSub: "'ping' expects 0 argument(s), got 1"},
-		{name: "local multi-param closure checks second arg type", src: schema.Source{Name: "test.ti", Code: "add = |a: int, b: int| a + b; add(1, \"two\");"}, wantSub: "'add' argument 2 (arg2): expected int, got str"},
+		{name: "local multi-param closure checks second arg type", src: schema.Source{Name: "test.ti", Code: "add = |a: int, b: int| a + b; add(1, \"two\");"}, wantSub: "'add' argument 2 (arg2): expected int, got 'two'"},
 		{name: "closure-typed parameter accepts any args", src: schema.Source{Name: "test.ti", Code: "|cb: closure| { cb(); cb(1, \"two\", true); };"}},
 		{name: "unknown function is still rejected", src: schema.Source{Name: "test.ti", Code: `nope("Iris");`}, wantSub: "unknown function 'nope'"},
 	}
@@ -2417,10 +2417,9 @@ func TestCheckAll_TimeUnitRules(t *testing.T) {
 		{name: "datetime.move dynamic unit is valid", code: `|| { .dt.move(.unit, 1); }`},
 		{name: "timeval.move dynamic unit is valid", code: `|| { .tv.move(.unit, 1); }`},
 		{name: "task.again_in dynamic unit is valid", code: `|| { .tk.again_in(.unit, 1); }`},
-		{name: "datetime.move singular unit is rejected", code: `|| { .dt.move('day', 1); }`, wantCode: CodeTypeMismatch, wantMsg: "'move' invalid unit 'day'"},
-		{name: "timeval.move uppercase unit is rejected", code: `|| { .tv.move('Days', 1); }`, wantCode: CodeTypeMismatch, wantMsg: "'move' invalid unit 'Days'"},
-		{name: "task.again_in unknown unit is rejected", code: `|| { .tk.again_in('millis', 500); }`, wantCode: CodeTypeMismatch, wantMsg: "'again_in' invalid unit 'millis'"},
-		{name: "custom type move method is untouched", code: `|| { .custom.move('left', 1); }`},
+		{name: "datetime.move singular unit is rejected", code: `|| { .dt.move('day', 1); }`, wantCode: CodeTypeMismatch, wantMsg: "'move' argument 1 (unit): expected ('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds'), got 'day'"},
+		{name: "timeval.move uppercase unit is rejected", code: `|| { .tv.move('Days', 1); }`, wantCode: CodeTypeMismatch, wantMsg: "'move' argument 1 (unit): expected ('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds'), got 'Days'"},
+		{name: "task.again_in unknown unit is rejected", code: `|| { .tk.again_in('millis', 500); }`, wantCode: CodeTypeMismatch, wantMsg: "'again_in' argument 1 (unit): expected ('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds'), got 'millis'"}, {name: "custom type move method is untouched", code: `|| { .custom.move('left', 1); }`},
 		{name: "custom type again_in method is untouched", code: `|| { .custom.again_in('later', 1); }`},
 	}
 
@@ -3164,6 +3163,94 @@ func TestCheckAll_EnumsInfoMpdataMapLoad(t *testing.T) {
 				.ids = enums_info().map(|mp| mp.load().name);
 			}`,
 			wantCode: CodeTypeMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+func TestCheckAll_ModEnum(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"actionStr": "str",
+				"actionAny": "any",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid add, mod, def, del, ren",
+			code: `|| {
+				mod_enum('Color', 'add', 'RED', 1);
+				mod_enum('Color', 'mod', 'RED', 2);
+				mod_enum('Color', 'def', 'RED');
+				mod_enum('Color', 'ren', 'RED', 'CRIMSON');
+				mod_enum('Color', 'del', 'CRIMSON');
+			}`,
+		},
+		{
+			name: "dynamic action variable is skipped",
+			code: `|| {
+				a = 'def';
+				mod_enum('Color', a, 'RED');
+			}`,
+		},
+		{
+			name: "str and any action variables are accepted",
+			code: `|| {
+				mod_enum('Color', .actionStr, 'RED');
+				mod_enum('Color', .actionAny, 'RED');
+			}`,
+		},
+		{
+			name:     "invalid action literal rejected by JSON union",
+			code:     `|| { mod_enum('Color', 'foo', 'RED'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'mod_enum' argument 2 (action): expected ('add' | 'def' | 'del' | 'mod' | 'ren'), got 'foo'",
+		},
+		{
+			name:     "add missing value",
+			code:     `|| { mod_enum('Color', 'add', 'RED'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "expects 4 arguments",
+		},
+		{
+			name:     "def with extra value",
+			code:     `|| { mod_enum('Color', 'def', 'RED', 1); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "expects 3 arguments",
+		},
+		{
+			name:     "ren with non-str target",
+			code:     `|| { mod_enum('Color', 'ren', 'RED', 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected str, got int",
 		},
 	}
 

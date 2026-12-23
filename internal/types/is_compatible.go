@@ -41,6 +41,14 @@ func IsCompatible(got, expected string) bool {
 		return true
 	}
 
+	// Literals
+	if isStringLiteralType(expected) {
+		return got == expected || got == "str"
+	}
+	if isStringLiteralType(got) {
+		return expected == "str" || expected == "any"
+	}
+
 	// Inline thing shape: {day: int, hour: int, ...}
 	if IsInlineThing(expected) {
 		// An untyped thing literal (e.g. {}) or generic thing is compatible.
@@ -182,4 +190,8 @@ func isInlineArrCompatible(got, expected string) bool {
 		}
 	}
 	return true
+}
+
+func isStringLiteralType(s string) bool {
+	return len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\''
 }

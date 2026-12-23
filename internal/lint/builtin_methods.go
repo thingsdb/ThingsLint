@@ -148,18 +148,6 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 			}}
 		}
 		return nil
-	case "move":
-		base, _ := parser.SplitGeneric(call.Receiver)
-		if base != "datetime" && base != "timeval" {
-			return nil
-		}
-		return checkTimeUnit(srcName, call)
-	case "again_in":
-		base, _ := parser.SplitGeneric(call.Receiver)
-		if base != "task" {
-			return nil
-		}
-		return checkTimeUnit(srcName, call)
 	case "search":
 		base, _ := parser.SplitGeneric(call.Receiver)
 		if base != "thing" && base != "typed" {
@@ -217,31 +205,4 @@ func specializeElemType(recv, method, expected string) string {
 		}
 	}
 	return expected
-}
-
-var validTimeUnits = map[string]bool{
-	"years":   true,
-	"months":  true,
-	"weeks":   true,
-	"days":    true,
-	"hours":   true,
-	"minutes": true,
-	"seconds": true,
-}
-
-func checkTimeUnit(srcName string, call parser.Call) []Diagnostic {
-	if len(call.Args) == 0 || call.Args[0].Literal == "" {
-		return nil
-	}
-	unit := call.Args[0].Literal
-	if !validTimeUnits[unit] {
-		return []Diagnostic{{
-			Code:    CodeTypeMismatch,
-			Source:  srcName,
-			Line:    call.Line,
-			Col:     call.Col,
-			Message: fmt.Sprintf("'%s' invalid unit '%s' (expected one of: years, months, weeks, days, hours, minutes, seconds)", call.Name, unit),
-		}}
-	}
-	return nil
 }

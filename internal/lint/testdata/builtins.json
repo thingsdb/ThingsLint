@@ -23,6 +23,18 @@
       "WPO": "int"
     },
     "functions": {
+      "abs": {
+        "kind": "builtin_function",
+        "name": "abs",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "(int | float)",
+        "wse": false
+      },
       "alt_raise": {
         "kind": "builtin_function",
         "name": "alt_raise",
@@ -123,6 +135,18 @@
         "returns": "bytes",
         "wse": false
       },
+      "ceil": {
+        "kind": "builtin_function",
+        "name": "ceil",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "int",
+        "wse": false
+      },
       "change_id": {
         "kind": "builtin_function",
         "name": "change_id",
@@ -153,6 +177,18 @@
           }
         ],
         "returns": "nil",
+        "wse": false
+      },
+      "cos": {
+        "kind": "builtin_function",
+        "name": "cos",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
         "wse": false
       },
       "datetime": {
@@ -314,6 +350,18 @@
         "returns": "error",
         "wse": false
       },
+      "exp": {
+        "kind": "builtin_function",
+        "name": "exp",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
       "export": {
         "kind": "builtin_function",
         "name": "export",
@@ -338,6 +386,18 @@
           }
         ],
         "returns": "float",
+        "wse": false
+      },
+      "floor": {
+        "kind": "builtin_function",
+        "name": "floor",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "int",
         "wse": false
       },
       "fut": {
@@ -855,6 +915,161 @@
         "returns": "str",
         "wse": false
       },
+      "json_load": {
+        "kind": "builtin_function",
+        "name": "json_load",
+        "params": [
+          {
+            "name": "string",
+            "type": "str"
+          }
+        ],
+        "returns": "(nil | int | bool | float | str | thing | list)",
+        "wse": false
+      },
+      "list": {
+        "kind": "builtin_function",
+        "name": "list",
+        "params": [
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(list | tuple | set | dict)"
+          }
+        ],
+        "returns": "list",
+        "wse": false
+      },
+      "log": {
+        "kind": "builtin_function",
+        "name": "log",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          }
+        ],
+        "returns": "nil",
+        "wse": false
+      },
+      "log10": {
+        "kind": "builtin_function",
+        "name": "log10",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
+      "log2": {
+        "kind": "builtin_function",
+        "name": "log2",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
+      "loge": {
+        "kind": "builtin_function",
+        "name": "loge",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
+      "mod_enum": {
+        "kind": "builtin_function",
+        "name": "mod_enum",
+        "params": [
+          {
+            "name": "enum",
+            "type": "str"
+          },
+          {
+            "name": "action",
+            "type": "('add' | 'def' | 'del' | 'mod' | 'ren')"
+          },
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "value",
+            "optional": true,
+            "type": "(int | float | str | bytes | thing | typed)"
+          }
+        ],
+        "returns": "nil",
+        "wse": false
+      },
+      "pow": {
+        "kind": "builtin_function",
+        "name": "pow",
+        "params": [
+          {
+            "name": "base",
+            "type": "(int | float)"
+          },
+          {
+            "name": "power",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
+      "round": {
+        "kind": "builtin_function",
+        "name": "round",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          },
+          {
+            "name": "places",
+            "optional": true,
+            "type": "int"
+          }
+        ],
+        "returns": "(int | float)",
+        "wse": false
+      },
+      "sin": {
+        "kind": "builtin_function",
+        "name": "sin",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
+      "sqrt": {
+        "kind": "builtin_function",
+        "name": "sqrt",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
+        "wse": false
+      },
       "str": {
         "kind": "builtin_function",
         "name": "str",
@@ -866,6 +1081,18 @@
           }
         ],
         "returns": "str",
+        "wse": false
+      },
+      "tan": {
+        "kind": "builtin_function",
+        "name": "tan",
+        "params": [
+          {
+            "name": "number",
+            "type": "(int | float)"
+          }
+        ],
+        "returns": "float",
         "wse": false
       },
       "task": {
@@ -1077,7 +1304,7 @@
             "params": [
               {
                 "name": "unit",
-                "type": "str"
+                "type": "('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds')"
               },
               {
                 "name": "num",
@@ -2471,7 +2698,7 @@
             "params": [
               {
                 "name": "unit",
-                "type": "str"
+                "type": "('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds')"
               },
               {
                 "name": "num",
@@ -2971,7 +3198,7 @@
             "params": [
               {
                 "name": "unit",
-                "type": "str"
+                "type": "('years' | 'months' | 'weeks' | 'days' | 'hours' | 'minutes' | 'seconds')"
               },
               {
                 "name": "num",

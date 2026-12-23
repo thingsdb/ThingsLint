@@ -424,14 +424,19 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 				expected := specializeElemType(call.Receiver, call.Name, params[paramIdx].Type)
 				expected = substituteGeneric(call.Receiver, expected)
-				if !types.IsCompatible(arg.Type, expected) {
+
+				argType := arg.Type
+				if arg.Type == "str" && arg.Literal != "" {
+					argType = "'" + arg.Literal + "'"
+				}
+				if !types.IsCompatible(argType, expected) {
 					diags = append(diags, Diagnostic{
 						Code:   CodeTypeMismatch,
 						Source: src.Name,
 						Line:   call.Line,
 						Col:    call.Col,
 						Message: fmt.Sprintf("'%s' argument %d (%s): expected %s, got %s",
-							call.Name, i+1, params[paramIdx].Name, expected, arg.Type),
+							call.Name, i+1, params[paramIdx].Name, expected, argType),
 					})
 				}
 			}
@@ -441,7 +446,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			diags = append(diags, checkBuiltinMethod(ifaces, src.Name, call)...)
 		}
 		if !call.IsMethod && isBuiltin {
-			diags = append(diags, checkBuiltinFunc(src.Name, call)...)
+			diags = append(diags, checkBuiltinFunc(ifaces, src.Name, call)...)
 		}
 	}
 

@@ -4,9 +4,11 @@ import (
 	"fmt"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
+	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/internal/types"
 )
 
-func checkBuiltinFunc(srcName string, call parser.Call) []Diagnostic {
+func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
 	switch call.Name {
 	case "task":
 		return checkTaskCall(srcName, call)
@@ -15,11 +17,15 @@ func checkBuiltinFunc(srcName string, call parser.Call) []Diagnostic {
 	case "datetime", "timeval":
 		return checkDateTimeCall(srcName, call)
 	case "export":
-		return checkOptionsMap(srcName, call, 0, "option", validExportOptions)
-	case "import":
-		return checkOptionsMap(srcName, call, 1, "option", validImportOptions)
-	case "json_dump":
-		return checkOptionsMap(srcName, call, 1, "option", validJsonDumpOptions)
+		if opts := lookupParamOptions(ifaces, call, 0); opts != nil {
+			return checkOptionsMap(srcName, call, 0, "option", opts)
+		}
+	case "import", "json_dump":
+		if opts := lookupParamOptions(ifaces, call, 1); opts != nil {
+			return checkOptionsMap(srcName, call, 1, "option", opts)
+		}
+	case "mod_enum":
+		return checkModEnum(srcName, call)
 	}
 	return nil
 }
@@ -235,16 +241,52 @@ func checkDateTimeCall(srcName string, call parser.Call) []Diagnostic {
 	return nil
 }
 
-var validExportOptions = map[string]string{
-	"dump": "bool",
-}
+func checkModEnum(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[1].Literal == "" {
+		return nil // dynamic action variable
+	}
+	action := call.Args[1].Literal
+	var diags []Diagnostic
 
-var validImportOptions = map[string]string{
-	"import_tasks": "bool",
-}
-
-var validJsonDumpOptions = map[string]string{
-	"deep":     "int",
-	"flags":    "int",
-	"beautify": "bool",
+	switch action {
+	case "add", "mod":
+		if len(call.Args) != 4 {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_enum' action '%s' expects 4 arguments (enum, '%s', name, value), got %d", action, action, len(call.Args)),
+			})
+		}
+	case "def", "del":
+		if len(call.Args) != 3 {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_enum' action '%s' expects 3 arguments (enum, '%s', name), got %d", action, action, len(call.Args)),
+			})
+		}
+	case "ren":
+		if len(call.Args) != 4 {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_enum' action 'ren' expects 4 arguments (enum, 'ren', name, to), got %d", len(call.Args)),
+			})
+		} else if call.Args[3].Type != "" && !types.IsCompatible(call.Args[3].Type, "str") {
+			diags = append(diags, Diagnostic{
+				Code:    CodeTypeMismatch,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_enum' action 'ren' argument 4 (to): expected str, got %s", call.Args[3].Type),
+			})
+		}
+	}
+	return diags
 }
