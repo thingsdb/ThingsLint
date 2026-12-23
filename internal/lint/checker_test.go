@@ -3354,3 +3354,196 @@ func TestCheckAll_IntLiteralUnion(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_ModType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Root": {
+			Fields: map[string]string{
+				"actionStr": "str",
+				"actionAny": "any",
+			},
+		},
+		"User": {
+			Fields: map[string]string{
+				"name":  "str",
+				"age":   "int",
+				"group": "(Group | nil)",
+				"tags":  "set<Tag>",
+				"bad":   "Group",
+			},
+			Methods: map[string]*schema.Callable{
+				"greet": {},
+			},
+		},
+		"Group": {
+			Fields: map[string]string{
+				"users": "set<User>",
+			},
+		},
+		"Tag": {
+			Fields: map[string]string{
+				"owners": "set<User>",
+			},
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "valid actions",
+			code: `|| {
+				mod_type('User', 'add', 'email', 'str');
+				mod_type('User', 'add', 'score', 'int', 0);
+				mod_type('User', 'add', 'label', |u| u.name);
+				mod_type('User', 'all', |u| { u.age += 1; });
+				mod_type('User', 'del', 'age');
+				mod_type('User', 'hid', true);
+				mod_type('User', 'idx', false);
+				mod_type('User', 'mod', 'name', 'str?');
+				mod_type('User', 'mod', 'name', 'str', |u| u.name);
+				mod_type('User', 'nro', 'name', |u| { u.name = 'x'; });
+				mod_type('User', 'rel', 'group', 'users');
+				mod_type('User', 'rel', 'tags', 'owners');
+				mod_type('User', 'ren', 'name', 'full_name');
+				mod_type('User', 'row', ['name', 'age', 'greet']);
+				mod_type('User', 'row', nil);
+				mod_type('User', 'wpo', true);
+			}`,
+		},
+		{
+			name: "dynamic str and any action variables are accepted",
+			code: `|| {
+				mod_type('User', .actionStr, 'name');
+				mod_type('User', .actionAny, 'name');
+			}`,
+		},
+		{
+			name:     "invalid action literal rejected by JSON union",
+			code:     `|| { mod_type('User', 'foo', 'name'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'mod_type' argument 2 (action): expected ('add' | 'all' | 'del' | 'hid' | 'idx' | 'mod' | 'nro' | 'rel' | 'ren' | 'row' | 'wpo'), got 'foo'",
+		},
+		{
+			name:     "add missing definition",
+			code:     `|| { mod_type('User', 'add', 'name'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "expects 4 to 5 arguments",
+		},
+		{
+			name:     "add invalid definition type",
+			code:     `|| { mod_type('User', 'add', 'name', 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (str | closure), got int",
+		},
+		{
+			name:     "all with non-closure callback",
+			code:     `|| { mod_type('User', 'all', 'nope'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected closure, got str",
+		},
+		{
+			name:     "del with extra arg",
+			code:     `|| { mod_type('User', 'del', 'name', 'extra'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "expects 3 arguments",
+		},
+		{
+			name:     "hid with non-bool mode",
+			code:     `|| { mod_type('User', 'hid', 'yes'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected bool, got str",
+		},
+		{
+			name:     "idx with non-bool mode",
+			code:     `|| { mod_type('User', 'idx', 'yes'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected bool, got str",
+		},
+		{
+			name:     "wpo with non-bool mode",
+			code:     `|| { mod_type('User', 'wpo', 'yes'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected bool, got str",
+		},
+		{
+			name:     "mod with non-closure callback",
+			code:     `|| { mod_type('User', 'mod', 'name', 'str?', 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected closure, got int",
+		},
+		{
+			name:     "nro missing callback",
+			code:     `|| { mod_type('User', 'nro', 'name'); }`,
+			wantCode: CodeWrongArity,
+			wantMsg:  "expects 4 arguments",
+		},
+		{
+			name:     "nro with non-closure callback",
+			code:     `|| { mod_type('User', 'nro', 'name', 'nope'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected closure, got str",
+		},
+		{
+			name:     "ren with non-str target",
+			code:     `|| { mod_type('User', 'ren', 'name', 123); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected str, got int",
+		},
+		{
+			name:     "rel unknown field on source type",
+			code:     `|| { mod_type('User', 'rel', 'missing', 'users'); }`,
+			wantCode: CodeModTypeSchema,
+			wantMsg:  "'mod_type' action 'rel': unknown field 'missing' on type 'User'",
+		},
+		{
+			name:     "rel non-nullable non-set field rejected",
+			code:     `|| { mod_type('User', 'rel', 'bad', 'users'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "'mod_type' action 'rel': field 'bad' on type 'User' must be set<T> or (T | nil), got Group",
+		},
+		{
+			name:     "rel unknown target field on target type",
+			code:     `|| { mod_type('User', 'rel', 'group', 'missing'); }`,
+			wantCode: CodeModTypeSchema,
+			wantMsg:  "'mod_type' action 'rel': unknown target field 'missing' on type 'Group'",
+		},
+		{
+			name:     "row with unknown column",
+			code:     `|| { mod_type('User', 'row', ['name', 'missing']); }`,
+			wantCode: CodeModTypeSchema,
+			wantMsg:  "'mod_type' action 'row': unknown field or method 'missing' on type 'User'",
+		},
+		{
+			name:     "row with invalid columns type",
+			code:     `|| { mod_type('User', 'row', 'name'); }`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (list<str> | tuple<str> | nil), got str",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Root.test", Code: tc.code},
+			})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

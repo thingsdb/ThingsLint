@@ -1013,6 +1013,36 @@
         "returns": "nil",
         "wse": false
       },
+      "mod_type": {
+        "kind": "builtin_function",
+        "name": "mod_type",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          },
+          {
+            "name": "action",
+            "type": "('add' | 'all' | 'del' | 'hid' | 'idx' | 'mod' | 'nro' | 'rel' | 'ren' | 'row' | 'wpo')"
+          },
+          {
+            "name": "arg0",
+            "type": "(str | closure | bool | list<str> | tuple<str> | nil)"
+          },
+          {
+            "name": "arg1",
+            "optional": true,
+            "type": "any"
+          },
+          {
+            "name": "arg2",
+            "optional": true,
+            "type": "any"
+          }
+        ],
+        "returns": "nil",
+        "wse": false
+      },
       "pow": {
         "kind": "builtin_function",
         "name": "pow",

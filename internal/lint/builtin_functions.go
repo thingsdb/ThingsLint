@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
 	"github.com/thingsdb/ThingsLint/internal/schema"
@@ -26,6 +27,8 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		}
 	case "mod_enum":
 		return checkModEnum(srcName, call)
+	case "mod_type":
+		return checkModType(ifaces, srcName, call)
 	}
 	return nil
 }
@@ -289,4 +292,194 @@ func checkModEnum(srcName string, call parser.Call) []Diagnostic {
 		}
 	}
 	return diags
+}
+
+func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[1].Literal == "" {
+		return nil // dynamic action variable
+	}
+	action := call.Args[1].Literal
+	var diags []Diagnostic
+
+	expectArity := func(want int, sig string) bool {
+		if len(call.Args) != want {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_type' action '%s' expects %d arguments (%s), got %d", action, want, sig, len(call.Args)),
+			})
+			return false
+		}
+		return true
+	}
+
+	expectMinMaxArity := func(min, max int, sig string) bool {
+		if len(call.Args) < min || len(call.Args) > max {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWrongArity,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_type' action '%s' expects %d to %d arguments (%s), got %d", action, min, max, sig, len(call.Args)),
+			})
+			return false
+		}
+		return true
+	}
+
+	expectType := func(idx int, name, want string) {
+		if got := call.Args[idx].Type; got != "" && !types.IsCompatible(got, want) {
+			diags = append(diags, Diagnostic{
+				Code:    CodeTypeMismatch,
+				Source:  srcName,
+				Line:    call.Line,
+				Col:     call.Col,
+				Message: fmt.Sprintf("'mod_type' action '%s' argument %d (%s): expected %s, got %s", action, idx+1, name, want, got),
+			})
+		}
+	}
+
+	switch action {
+	case "add":
+		if expectMinMaxArity(4, 5, "type, 'add', name, definition[, init]") {
+			expectType(2, "name", "str")
+			expectType(3, "definition", "(str | closure)")
+			// arg 5 (init) is optional 'any' (fixed value or callback)
+		}
+	case "mod":
+		if expectMinMaxArity(4, 5, "type, 'mod', name, definition[, callback]") {
+			expectType(2, "name", "str")
+			expectType(3, "definition", "(str | closure)")
+			if len(call.Args) == 5 {
+				expectType(4, "callback", "closure")
+			}
+		}
+	case "all":
+		if expectArity(3, "type, 'all', callback") {
+			expectType(2, "callback", "closure")
+		}
+	case "del":
+		if expectArity(3, "type, 'del', name") {
+			expectType(2, "name", "str")
+		}
+	case "hid", "idx", "wpo":
+		if expectArity(3, "type, '"+action+"', mode") {
+			expectType(2, "mode", "bool")
+		}
+	case "nro":
+		if expectArity(4, "type, 'nro', property, callback") {
+			expectType(2, "property", "str")
+			expectType(3, "callback", "closure")
+		}
+	case "rel":
+		if expectArity(4, "type, 'rel', property, to") {
+			expectType(2, "property", "str")
+			expectType(3, "to", "str")
+
+			typeName := call.Args[0].Literal
+			propName := call.Args[2].Literal
+			toName := call.Args[3].Literal
+			if typeName == "" || ifaces == nil {
+				break
+			}
+			td := lookupTypeDef(ifaces, typeName)
+			if td == nil {
+				break
+			}
+			if propName != "" {
+				fieldType, ok := td.Fields[propName]
+				if !ok {
+					diags = append(diags, Diagnostic{
+						Code:    CodeModTypeSchema,
+						Source:  srcName,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("'mod_type' action 'rel': unknown field '%s' on type '%s'", propName, typeName),
+					})
+					break
+				}
+				targetType, ok := relTargetType(fieldType)
+				if !ok {
+					diags = append(diags, Diagnostic{
+						Code:    CodeTypeMismatch,
+						Source:  srcName,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("'mod_type' action 'rel': field '%s' on type '%s' must be set<T> or (T | nil), got %s", propName, typeName, fieldType),
+					})
+					break
+				}
+				if toName != "" {
+					if targetTD := lookupTypeDef(ifaces, targetType); targetTD != nil {
+						if _, ok := targetTD.Fields[toName]; !ok {
+							diags = append(diags, Diagnostic{
+								Code:    CodeModTypeSchema,
+								Source:  srcName,
+								Line:    call.Line,
+								Col:     call.Col,
+								Message: fmt.Sprintf("'mod_type' action 'rel': unknown target field '%s' on type '%s'", toName, targetType),
+							})
+						}
+					}
+				}
+			}
+		}
+	case "ren":
+		if expectArity(4, "type, 'ren', name, to") {
+			expectType(2, "name", "str")
+			expectType(3, "to", "str")
+		}
+	case "row":
+		if expectArity(3, "type, 'row', columns") {
+			expectType(2, "columns", "(list<str> | tuple<str> | nil)")
+
+			typeName := call.Args[0].Literal
+			if typeName == "" || ifaces == nil || len(call.Args[2].StringItems) == 0 {
+				break
+			}
+			td := lookupTypeDef(ifaces, typeName)
+			if td == nil {
+				break
+			}
+			for _, col := range call.Args[2].StringItems {
+				_, isField := td.Fields[col]
+				_, isMethod := td.Methods[col]
+				if !isField && !isMethod {
+					diags = append(diags, Diagnostic{
+						Code:    CodeModTypeSchema,
+						Source:  srcName,
+						Line:    call.Line,
+						Col:     call.Col,
+						Message: fmt.Sprintf("'mod_type' action 'row': unknown field or method '%s' on type '%s'", col, typeName),
+					})
+				}
+			}
+		}
+	}
+
+	return diags
+}
+
+// relTargetType extracts T from set<T> or (T | nil) / (nil | T).
+// It returns ("", false) for plain T or any other type.
+func relTargetType(fieldType string) (string, bool) {
+	t := strings.TrimSpace(fieldType)
+	if base, args := parser.SplitGeneric(t); base == "set" && len(args) == 1 {
+		return strings.TrimSpace(args[0]), true
+	}
+	if strings.HasPrefix(t, "(") && strings.HasSuffix(t, ")") {
+		parts := parser.SplitOnTopLevel(t[1:len(t)-1], '|')
+		if len(parts) == 2 {
+			a, b := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])
+			if a == "nil" && b != "nil" {
+				return b, true
+			}
+			if b == "nil" && a != "nil" {
+				return a, true
+			}
+		}
+	}
+	return "", false
 }

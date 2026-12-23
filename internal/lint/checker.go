@@ -32,6 +32,7 @@ const (
 	CodeUnionMemberAccess    = "union-member-access"
 	CodeClosureArityMismatch = "closure-arity-mismatch"
 	CodeDeprecated           = "deprecated"
+	CodeModTypeSchema        = "mod-type-schema"
 )
 
 type Diagnostic struct {

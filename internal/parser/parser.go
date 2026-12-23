@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
 )
@@ -19,6 +20,7 @@ type CallArg struct {
 	ClosureReturn string
 	HasListLen    bool
 	ListLen       int
+	StringItems   []string
 }
 
 type Call struct {
@@ -372,4 +374,40 @@ func (p *Parser) peekNext() lexer.Token {
 		return lexer.Token{Kind: lexer.EOF}
 	}
 	return p.toks[p.pos+1]
+}
+
+// peekListLiteralStrings returns the string literal elements of a flat list
+// literal `[...]` starting at p.pos, returning (items, true) only when the
+// entire argument is a list literal composed solely of string literals.
+func (p *Parser) peekListLiteralStrings() ([]string, bool) {
+	if p.peekAt(0).Kind != lexer.LBracket {
+		return nil, false
+	}
+	var items []string
+	expectItem := true
+	for off := 1; ; off++ {
+		tok := p.peekAt(off)
+		if tok.Kind == lexer.EOF {
+			return nil, false
+		}
+		if tok.Kind == lexer.RBracket {
+			next := p.peekAt(off + 1).Kind
+			if next != lexer.Comma && next != lexer.RParen {
+				return nil, false
+			}
+			return items, true
+		}
+		if expectItem {
+			if tok.Kind != lexer.String {
+				return nil, false
+			}
+			items = append(items, strings.Trim(tok.Literal, `'"`))
+			expectItem = false
+			continue
+		}
+		if tok.Kind != lexer.Comma {
+			return nil, false
+		}
+		expectItem = true
+	}
 }

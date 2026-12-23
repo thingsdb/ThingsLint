@@ -256,10 +256,14 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 			closureArity := -1
 			var hasListLen bool
 			var listLen int
+			var stringItems []string
 			if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
 				typ, closureArity, closureRet = p.parseClosureWithDefaults(inferredParams)
 			} else {
 				listLen, hasListLen = p.peekListLiteralLen()
+				if items, ok := p.peekListLiteralStrings(); ok {
+					stringItems = items
+				}
 				typ = p.parseStatement()
 			}
 			args = append(args, CallArg{
@@ -269,6 +273,7 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 				ClosureReturn: closureRet,
 				HasListLen:    hasListLen,
 				ListLen:       listLen,
+				StringItems:   stringItems,
 			})
 
 			if !p.match(lexer.Comma) {
