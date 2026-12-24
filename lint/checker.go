@@ -38,6 +38,8 @@ const (
 	CodeInvalidRegex         = "invalid-regex"
 )
 
+
+
 type Diagnostic struct {
 	Code    string
 	Source  string
