@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 //go:embed testdata/builtins.json

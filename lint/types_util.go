@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 func substituteGeneric(recv, ret string) string {

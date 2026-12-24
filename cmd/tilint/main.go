@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thingsdb/ThingsLint/internal/lint"
-	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/lint"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 type stringSlice []string

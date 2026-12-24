@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 func testInterfaces() *schema.Interfaces {

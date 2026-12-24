@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/schema"
 	"github.com/thingsdb/ThingsLint/internal/types"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {

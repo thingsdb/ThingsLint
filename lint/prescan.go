@@ -6,7 +6,7 @@ import (
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/schema"
+	"github.com/thingsdb/ThingsLint/schema"
 )
 
 func cloneTypeDef(src *schema.TypeDef) *schema.TypeDef {
