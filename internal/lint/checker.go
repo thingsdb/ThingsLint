@@ -57,6 +57,7 @@ func CheckAll(ifaces *schema.Interfaces, sources []schema.Source) []Diagnostic {
 
 func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	var diags []Diagnostic
+	dirs := parseDirectives(src.Code)
 	rootWasThing := ifaces.Root == nil || ifaces.Root.Kind == "thing"
 	prescanSchema(ifaces, src.Code)
 	lookupReturn := func(name string) string {
@@ -159,6 +160,16 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		modules[name] = true
 	}
 
+	stubModules := make(map[string]bool, len(dirs.Modules))
+	if len(dirs.Modules) > 0 {
+		for _, m := range dirs.Modules {
+			// Real installed modules always take precedence.
+			if !modules[m] {
+				stubModules[m] = true
+			}
+		}
+	}
+
 	p, _ := parser.ParseWithOptions(src.Code, parser.Options{
 		ReturnTypeFn:       lookupReturn,
 		MethodReturnTypeFn: lookupMethodReturn,
@@ -171,6 +182,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		RootType:        rootReceiverName(ifaces.Root),
 		ClosureDefaults: closureDefaults,
 		Modules:         modules,
+		StubModules:     stubModules,
 	})
 
 	for _, rx := range p.Regexes {
@@ -405,9 +417,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			ifaces.Root != nil && call.Receiver == ifaces.Root.Name {
 			thingCall := call
 			thingCall.Receiver = "thing"
-			fn, isBuiltin = lookupCallable(ifaces, thingCall)
+			fn, isBuiltin = lookupCallable(ifaces, thingCall, p.StubModules)
 		} else {
-			fn, isBuiltin = lookupCallable(ifaces, call)
+			fn, isBuiltin = lookupCallable(ifaces, call, p.StubModules)
 		}
 		if fn == nil {
 			code := CodeUnknownFunction
@@ -510,7 +522,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if call.InFuture {
 			continue
 		}
-		fn, isBuiltin := lookupCallable(ifaces, call)
+		fn, isBuiltin := lookupCallable(ifaces, call, p.StubModules)
 		if !callNeedsWSE(call.Name, fn, len(call.Args)) {
 			continue
 		}
@@ -529,7 +541,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if call.InFuture {
 			continue // future(|| { ... }) starts its own async change
 		}
-		fn, isBuiltin := lookupCallable(ifaces, call)
+		fn, isBuiltin := lookupCallable(ifaces, call, p.StubModules)
 		if !callNeedsWSE(call.Name, fn, len(call.Args)) {
 			continue
 		}
@@ -560,7 +572,18 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			})
 		}
 	}
-
+	if len(dirs.Disabled) > 0 {
+		if dirs.Disabled["all"] {
+			return nil
+		}
+		filtered := diags[:0]
+		for _, d := range diags {
+			if !dirs.Disabled[d.Code] {
+				filtered = append(filtered, d)
+			}
+		}
+		return filtered
+	}
 	return diags
 }
 

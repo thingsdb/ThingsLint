@@ -240,6 +240,9 @@ func (p *Parser) parseIdent() string {
 	if p.modules[ident.Literal] {
 		return "module:" + ident.Literal
 	}
+	if p.modules[ident.Literal] || p.StubModules[ident.Literal] {
+		return "module:" + ident.Literal
+	}
 	p.UnknownVars = append(p.UnknownVars, UnknownVar{
 		Name: ident.Literal,
 		Line: ident.Line,

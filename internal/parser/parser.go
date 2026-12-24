@@ -101,6 +101,7 @@ type Parser struct {
 	TypeInsts          []TypeInst
 	ReturnChecks       []ReturnCheck
 	UnknownVars        []UnknownVar
+	StubModules        map[string]bool
 	Regexes            []Regex
 	scopes             []map[string]string
 	returnStack        []string
@@ -165,6 +166,7 @@ type Options struct {
 	ExpectedReturn     string
 	InitialVars        map[string]string
 	Modules            map[string]bool
+	StubModules        map[string]bool
 	RootType           string
 	ClosureDefaults    []string
 }
@@ -180,6 +182,7 @@ func ParseWithOptions(src string, opts Options) (*Parser, error) {
 		rootType:           opts.RootType,
 		closureDefaults:    opts.ClosureDefaults,
 		modules:            opts.Modules,
+		StubModules:        opts.StubModules,
 	}
 	for name, typ := range opts.InitialVars {
 		p.setVar(name, typ)

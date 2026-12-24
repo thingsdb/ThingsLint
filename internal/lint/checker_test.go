@@ -4540,3 +4540,75 @@ new_procedure('reset_root', || -> (nil) {
 		}
 	})
 }
+
+func TestCheckAll_DirectiveStubModules(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Scope = "@collection:stuff"
+
+	code := `
+// tilint:modules requests, mysql
+
+requests.get('https://example.com');
+mysql.query('SELECT 1', 123);
+`
+	diags := CheckAll(ifaces, []schema.Source{
+		{Name: "script.ti", Code: code},
+	})
+	if len(diags) != 0 {
+		t.Fatalf("expected no diagnostics for stubbed modules, got %+v", diags)
+	}
+}
+
+func TestCheckAll_DirectiveDisable(t *testing.T) {
+	t.Run("disables listed rules while keeping others", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+// tilint:disable unknown-var
+
+missing_var;
+new_procedure('add_nums', |a: int, b: int| -> (int) {
+	a + b;
+});
+add_nums(1);
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+
+		var hasUnknownVar, hasArity bool
+		for _, d := range diags {
+			if d.Code == CodeUnknownVar {
+				hasUnknownVar = true
+			}
+			if d.Code == CodeWrongArity {
+				hasArity = true
+			}
+		}
+		if hasUnknownVar {
+			t.Fatalf("expected %s to be suppressed, got %+v", CodeUnknownVar, diags)
+		}
+		if !hasArity {
+			t.Fatalf("expected %s to remain active, got %+v", CodeWrongArity, diags)
+		}
+	})
+
+	t.Run("disable all suppresses every diagnostic in the file", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+// tilint:disable all
+
+missing_var;
+also_missing.foo();
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics with disable all, got %+v", diags)
+		}
+	})
+}

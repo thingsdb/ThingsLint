@@ -8,13 +8,13 @@ import (
 	"github.com/thingsdb/ThingsLint/internal/types"
 )
 
-func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callable, bool) {
+func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map[string]bool) (*schema.Callable, bool) {
 	if call.IsMethod {
 		if members, ok := parser.UnwrapUnion(call.Receiver); ok {
 			for _, m := range members {
 				sub := call
 				sub.Receiver = m
-				if c, found := lookupCallable(ifaces, sub); found {
+				if c, found := lookupCallable(ifaces, sub, stubModules); found {
 					return c, true
 				}
 			}
@@ -30,6 +30,16 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 						return m, false
 					}
 				}
+			}
+			if stubModules[modName] {
+				return &schema.Callable{
+					Kind:    "module_func",
+					Name:    call.Name,
+					Returns: "any",
+					Params: []schema.Param{
+						{Name: "args", Type: "any", Optional: true, Variadic: true},
+					},
+				}, true
 			}
 			return nil, false
 		}
@@ -156,7 +166,7 @@ func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable
 		IsMethod: true,
 		Receiver: recv,
 		Name:     name,
-	})
+	}, nil)
 	return m
 }
 
