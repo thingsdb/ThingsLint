@@ -4333,3 +4333,210 @@ func TestCheckAll_RootThing(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_PrescanForwardDeclaration(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Scope = "@collection:stuff"
+
+	code := `
+new_procedure('new_order', || -> (Order) {
+	Order{};
+});
+
+new_type('Order');
+`
+	diags := CheckAll(ifaces, []schema.Source{
+		{Name: "setup.ti", Code: code},
+	})
+	if len(diags) != 0 {
+		t.Fatalf("expected no diagnostics, got %+v", diags)
+	}
+
+	// Ensure caller's ifaces was not mutated.
+	if ifaces.Types != nil {
+		if _, leaked := ifaces.Types["Order"]; leaked {
+			t.Fatalf("expected shadow clone to isolate 'Order' from original ifaces")
+		}
+	}
+	if ifaces.Procedures != nil {
+		if _, leaked := ifaces.Procedures["new_order"]; leaked {
+			t.Fatalf("expected shadow clone to isolate 'new_order' from original ifaces")
+		}
+	}
+}
+
+func TestCheckAll_PrescanSetAndDelType(t *testing.T) {
+	t.Run("set_type adds fields for forward reference", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+new_procedure('new_order', || -> (Order) {
+	Order{total: 10.5, note: 'urgent'};
+});
+
+new_type('Order');
+set_type('Order', {
+	total: 'float',
+	note: 'str?',
+});
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "setup.ti", Code: code},
+		})
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics, got %+v", diags)
+		}
+	})
+
+	t.Run("del_type removes type from shadow ifaces", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+del_type('Order');
+Order{};
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "setup.ti", Code: code},
+		})
+		found := false
+		for _, d := range diags {
+			if d.Code == CodeUnknownType {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected %s after del_type, got %+v", CodeUnknownType, diags)
+		}
+	})
+}
+
+func TestCheckAll_PrescanNewProcedureSignature(t *testing.T) {
+	t.Run("resolves typed params and union return type", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+new_type('Order');
+set_type('Order', {
+	total: 'float',
+});
+
+new_procedure('create_order', |meta: {tag: str, count: int}, items: list<str>| -> (Order | nil) {
+	Order{total: 10.5};
+});
+
+// Valid call matching the parsed signature
+create_order({tag: 'web', count: 2}, ['a', 'b']);
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "setup.ti", Code: code},
+		})
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics, got %+v", diags)
+		}
+	})
+
+	t.Run("flags wrong arity and argument type from prescanned signature", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+new_procedure('add_nums', |a: int, b: int| -> (int) {
+	a + b;
+});
+
+add_nums(1);
+add_nums(1, 'two');
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "setup.ti", Code: code},
+		})
+
+		var hasArity, hasType bool
+		for _, d := range diags {
+			if d.Code == CodeWrongArity {
+				hasArity = true
+			}
+			if d.Code == CodeTypeMismatch {
+				hasType = true
+			}
+		}
+		if !hasArity {
+			t.Fatalf("expected %s for wrong arg count, got %+v", CodeWrongArity, diags)
+		}
+		if !hasType {
+			t.Fatalf("expected %s for wrong arg type, got %+v", CodeTypeMismatch, diags)
+		}
+	})
+}
+
+func TestCheckAll_PrescanRootToTypeInNestedProcedure(t *testing.T) {
+	t.Run("nested procedure sees promoted root type and preserves to_type check", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+new_type('App');
+set_type('App', {
+	version: 'int',
+	get_version: || -> (int) .version,
+});
+
+new_procedure('get_version', || -> (int) {
+	.version;
+});
+
+.to_type('App');
+
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "setup.ti", Code: code},
+		})
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics, got %+v", diags)
+		}
+
+		// Ensure original Root was not mutated.
+		if ifaces.Root != nil && ifaces.Root.Name == "App" {
+			t.Fatalf("expected shadow clone to isolate Root change from original ifaces")
+		}
+	})
+
+	t.Run("already-typed root still flags to_type on root", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+		ifaces.Root = &schema.Root{
+			Kind: "type",
+			Name: "App",
+			Type: "App",
+		}
+		ifaces.Types["App"] = &schema.TypeDef{
+			Kind:    "type",
+			Name:    "App",
+			Fields:  map[string]string{"version": "int"},
+			Methods: make(map[string]*schema.Callable),
+		}
+
+		code := `
+new_procedure('reset_root', || -> (nil) {
+	.to_type('App');
+});
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "proc.ti", Code: code},
+		})
+		found := false
+		for _, d := range diags {
+			if d.Code == CodeUnknownMethod {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected %s when root is already typed, got %+v", CodeUnknownMethod, diags)
+		}
+	})
+}

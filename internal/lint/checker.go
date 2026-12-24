@@ -49,13 +49,16 @@ type Diagnostic struct {
 func CheckAll(ifaces *schema.Interfaces, sources []schema.Source) []Diagnostic {
 	var diags []Diagnostic
 	for _, src := range sources {
-		diags = append(diags, checkSource(ifaces, src)...)
+		shadow := cloneInterfaces(ifaces)
+		diags = append(diags, checkSource(shadow, src)...)
 	}
 	return diags
 }
 
 func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	var diags []Diagnostic
+	rootWasThing := ifaces.Root == nil || ifaces.Root.Kind == "thing"
+	prescanSchema(ifaces, src.Code)
 	lookupReturn := func(name string) string {
 		if name == "root" {
 			if !strings.HasPrefix(ifaces.Scope, "@collection:") {
@@ -396,7 +399,16 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if call.IsMethod && (call.Receiver == "" || call.Receiver == "any") {
 			continue
 		}
-		fn, isBuiltin := lookupCallable(ifaces, call)
+		var fn *schema.Callable
+		var isBuiltin bool
+		if rootWasThing && call.IsMethod && call.Name == "to_type" &&
+			ifaces.Root != nil && call.Receiver == ifaces.Root.Name {
+			thingCall := call
+			thingCall.Receiver = "thing"
+			fn, isBuiltin = lookupCallable(ifaces, thingCall)
+		} else {
+			fn, isBuiltin = lookupCallable(ifaces, call)
+		}
 		if fn == nil {
 			code := CodeUnknownFunction
 			msg := fmt.Sprintf("unknown function '%s'", call.Name)
@@ -551,6 +563,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 	return diags
 }
+
 func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string, valid map[string]string) []Diagnostic {
 	if len(call.Args) <= argIdx {
 		return nil

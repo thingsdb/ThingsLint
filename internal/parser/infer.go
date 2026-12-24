@@ -439,3 +439,98 @@ func typeAllReturnType(args []CallArg) string {
 	}
 	return "set<" + args[0].Literal + ">"
 }
+
+// FormatClosureSig formats a closure literal header starting at toks[start]
+// (`||` or `|...|`) into the "closure(t1,t2)->ret" form used by parseClosureSig.
+// Returns "" if toks[start] does not start a closure header.
+func FormatClosureSig(toks []lexer.Token, start int) string {
+	if start >= len(toks) {
+		return ""
+	}
+	i := start
+	var paramTypes []string
+
+	switch toks[i].Kind {
+	case lexer.Or:
+		// || (no parameters)
+		i++
+	case lexer.Pipe:
+		// |a: int, b: {x: int, y: str}|
+		i++
+		for i < len(toks) && toks[i].Kind != lexer.Pipe {
+			if toks[i].Kind == lexer.Ident {
+				i++ // skip parameter name
+				typ := "any"
+				if i < len(toks) && toks[i].Kind == lexer.Colon {
+					i++ // skip ':'
+					typ, i = collectTypeHint(toks, i, true)
+					if typ == "" {
+						typ = "any"
+					}
+				}
+				paramTypes = append(paramTypes, typ)
+			}
+			if i < len(toks) && toks[i].Kind == lexer.Comma {
+				i++
+			} else if i < len(toks) && toks[i].Kind != lexer.Pipe {
+				i++
+			}
+		}
+		if i < len(toks) && toks[i].Kind == lexer.Pipe {
+			i++
+		}
+	default:
+		return ""
+	}
+
+	ret := "any"
+	if i < len(toks) && toks[i].Kind == lexer.Arrow {
+		i++
+		if i < len(toks) && toks[i].Kind == lexer.LParen {
+			// ret_hint = Sequence('->', hint_union)
+			parsedRet, _ := collectTypeHint(toks, i, false)
+			if parsedRet != "" {
+				// Strip outer parens so parseClosureSig gets "User" or "User|nil"
+				if strings.HasPrefix(parsedRet, "(") && strings.HasSuffix(parsedRet, ")") {
+					parsedRet = parsedRet[1 : len(parsedRet)-1]
+				}
+				ret = parsedRet
+			}
+		}
+	}
+
+	return "closure(" + strings.Join(paramTypes, ",") + ")->" + ret
+}
+
+// collectTypeHint joins tokens for a single type hint while respecting nested
+// (), {}, [], and <> delimiters. When stopAtParamEnd is true, it stops at a
+// top-level ',' or '|'.
+func collectTypeHint(toks []lexer.Token, start int, stopAtParamEnd bool) (string, int) {
+	var parts []string
+	depth := 0
+	i := start
+	for i < len(toks) {
+		k := toks[i].Kind
+		if stopAtParamEnd && depth == 0 && (k == lexer.Comma || k == lexer.Pipe) {
+			break
+		}
+		switch k {
+		case lexer.LParen, lexer.LBrace, lexer.LBracket, lexer.Lt:
+			depth++
+		case lexer.RParen, lexer.RBrace, lexer.RBracket, lexer.Gt:
+			if depth == 0 {
+				return strings.Join(parts, ""), i
+			}
+			depth--
+			parts = append(parts, toks[i].Literal)
+			i++
+			if !stopAtParamEnd && depth == 0 {
+				return strings.Join(parts, ""), i
+			}
+			continue
+		}
+		parts = append(parts, toks[i].Literal)
+		i++
+	}
+	return strings.Join(parts, ""), i
+}

@@ -59,6 +59,30 @@ func isIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 }
 
+func splitTopLevelCommas(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '{', '[', '<':
+			depth++
+		case ')', '}', ']', '>':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				parts = append(parts, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	if last := strings.TrimSpace(s[start:]); last != "" {
+		parts = append(parts, last)
+	}
+	return parts
+}
+
 func parseClosureSig(sig string) *schema.Callable {
 	if sig == "closure" {
 		return &schema.Callable{
@@ -78,7 +102,7 @@ func parseClosureSig(sig string) *schema.Callable {
 	}
 	var params []schema.Param
 	if strings.TrimSpace(paramStr) != "" {
-		for i, pt := range strings.Split(paramStr, ",") {
+		for i, pt := range splitTopLevelCommas(paramStr) {
 			params = append(params, schema.Param{
 				Name: fmt.Sprintf("arg%d", i+1),
 				Type: strings.TrimSpace(pt),
