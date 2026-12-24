@@ -46,9 +46,12 @@ func Fetch(cfg ConnConfig) (*Interfaces, error) {
 		return nil, err
 	}
 	defer conn.Close()
+	return FetchConn(conn, cfg.Scope)
+}
 
+func FetchConn(conn *thingsdb.Conn, scope string) (*Interfaces, error) {
 	var out Interfaces
-	if err := conn.QueryInto(cfg.Scope, interfacesQuery, nil, &out); err != nil {
+	if err := conn.QueryInto(scope, interfacesQuery, nil, &out); err != nil {
 		return nil, fmt.Errorf("query interfaces: %w", err)
 	}
 	return &out, nil
@@ -89,9 +92,12 @@ func FetchSources(cfg ConnConfig) ([]Source, error) {
 		return nil, err
 	}
 	defer conn.Close()
+	return FetchSourcesConn(conn, cfg.Scope)
+}
 
+func FetchSourcesConn(conn *thingsdb.Conn, scope string) ([]Source, error) {
 	var resp liveSourcesResp
-	if err := conn.QueryInto(cfg.Scope, liveSourcesQuery, nil, &resp); err != nil {
+	if err := conn.QueryInto(scope, liveSourcesQuery, nil, &resp); err != nil {
 		return nil, fmt.Errorf("query live sources: %w", err)
 	}
 
