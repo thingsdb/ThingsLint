@@ -34,6 +34,31 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call) (*schema.Callab
 			return nil, false
 		}
 		base, _ := parser.SplitGeneric(call.Receiver)
+		if base == "$root" {
+			// Built-in methods on plain `thing` (e.g. to_type, get, set, del, ...)
+			if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+				if bt, ok := ifaces.Builtins.Types["thing"]; ok && bt.Methods != nil {
+					if m, ok := bt.Methods[call.Name]; ok {
+						return m, true
+					}
+				}
+			}
+			// Callable/closure properties on the root thing itself
+			if ifaces.Root != nil && ifaces.Root.Kind == "thing" {
+				if ifaces.Root.Keys != nil {
+					if fieldType, exists := ifaces.Root.Keys[call.Name]; exists {
+						if fn := parseClosureSig(fieldType); fn != nil {
+							return fn, true
+						}
+					}
+				} else if ifaces.Root.Type != "" {
+					if fn := parseClosureSig(ifaces.Root.Type); fn != nil {
+						return fn, true
+					}
+				}
+			}
+			return nil, false
+		}
 		if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
 			if bt, ok := ifaces.Builtins.Types[base]; ok && bt.Methods != nil {
 				if m, ok := bt.Methods[call.Name]; ok {
@@ -126,7 +151,7 @@ func lookupMethod(ifaces *schema.Interfaces, recv, name string) *schema.Callable
 		}
 		return nil
 	}
-	
+
 	m, _ := lookupCallable(ifaces, parser.Call{
 		IsMethod: true,
 		Receiver: recv,

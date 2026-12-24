@@ -180,6 +180,11 @@ func (p *Parser) parseIdent() string {
 		if isFuture {
 			p.inFuture++
 		}
+		var assertGuard typeNarrowing
+		var hasAssert bool
+		if ident.Literal == "type_assert" {
+			assertGuard, hasAssert = p.peekTypeAssert()
+		}
 		args, hasBang := p.parseCall(nil)
 		if isFuture {
 			p.inFuture--
@@ -194,8 +199,14 @@ func (p *Parser) parseIdent() string {
 			Args:     args,
 			InFuture: p.inFuture > 0,
 		})
+		if hasAssert && p.lookupVar(assertGuard.varName) != "" {
+			p.setVar(assertGuard.varName, joinUnion(assertGuard.stripTypes))
+		}
 		if ident.Literal == "try" {
 			return tryReturnType(args)
+		}
+		if ident.Literal == "type_all" {
+			return typeAllReturnType(args)
 		}
 		if p.returnTypeFn != nil {
 			return p.returnTypeFn(ident.Literal)

@@ -32,8 +32,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "(int | float)",
-        "wse": false
+        "returns": "(int | float)"
       },
       "alt_raise": {
         "kind": "builtin_function",
@@ -53,8 +52,7 @@
             "type": "str"
           }
         ],
-        "returns": "any",
-        "wse": false
+        "returns": "any"
       },
       "ano": {
         "kind": "builtin_function",
@@ -65,8 +63,7 @@
             "type": "(thing | typed)"
           }
         ],
-        "returns": "anonymous",
-        "wse": false
+        "returns": "anonymous"
       },
       "assert": {
         "kind": "builtin_function",
@@ -82,8 +79,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil",
-        "wse": false
+        "returns": "nil"
       },
       "base64_decode": {
         "kind": "builtin_function",
@@ -94,8 +90,7 @@
             "type": "(str | bytes)"
           }
         ],
-        "returns": "bytes",
-        "wse": false
+        "returns": "bytes"
       },
       "base64_encode": {
         "kind": "builtin_function",
@@ -106,8 +101,7 @@
             "type": "(str | bytes)"
           }
         ],
-        "returns": "str",
-        "wse": false
+        "returns": "str"
       },
       "bool": {
         "kind": "builtin_function",
@@ -119,8 +113,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "bytes": {
         "kind": "builtin_function",
@@ -132,8 +125,7 @@
             "type": "(str | bytes | mpdata | uuid | enum)"
           }
         ],
-        "returns": "bytes",
-        "wse": false
+        "returns": "bytes"
       },
       "ceil": {
         "kind": "builtin_function",
@@ -144,15 +136,13 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "change_id": {
         "kind": "builtin_function",
         "name": "change_id",
         "params": [],
-        "returns": "(int | nil)",
-        "wse": false
+        "returns": "(int | nil)"
       },
       "closure": {
         "kind": "builtin_function",
@@ -164,8 +154,7 @@
             "type": "str"
           }
         ],
-        "returns": "closure",
-        "wse": false
+        "returns": "closure"
       },
       "commit": {
         "kind": "builtin_function",
@@ -176,8 +165,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil",
-        "wse": false
+        "returns": "nil"
       },
       "cos": {
         "kind": "builtin_function",
@@ -188,8 +176,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "datetime": {
         "kind": "builtin_function",
@@ -231,8 +218,7 @@
             "type": "str"
           }
         ],
-        "returns": "datetime",
-        "wse": false
+        "returns": "datetime"
       },
       "deep": {
         "kind": "builtin_function",
@@ -244,8 +230,7 @@
             "type": "int"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "del_enum": {
         "kind": "builtin_function",
@@ -253,6 +238,18 @@
         "params": [
           {
             "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "del_procedure": {
+        "kind": "builtin_function",
+        "name": "del_procedure",
+        "params": [
+          {
+            "name": "procedure",
             "type": "str"
           }
         ],
@@ -281,8 +278,7 @@
             "type": "(list<[(int | str | uuid), any]> | tuple<[(int | str | uuid), any]>)"
           }
         ],
-        "returns": "dict",
-        "wse": false
+        "returns": "dict"
       },
       "enum": {
         "kind": "builtin_function",
@@ -298,8 +294,7 @@
             "type": "(int | float | str | bytes | thing | typed)"
           }
         ],
-        "returns": "enum",
-        "wse": false
+        "returns": "enum"
       },
       "enum_info": {
         "kind": "builtin_function",
@@ -310,8 +305,7 @@
             "type": "str"
           }
         ],
-        "returns": "mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>",
-        "wse": false
+        "returns": "mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>"
       },
       "enum_map": {
         "kind": "builtin_function",
@@ -322,15 +316,13 @@
             "type": "str"
           }
         ],
-        "returns": "thing<(int | float | str | bytes | thing | typed)>",
-        "wse": false
+        "returns": "thing<(int | float | str | bytes | thing | typed)>"
       },
       "enums_info": {
         "kind": "builtin_function",
         "name": "enums_info",
         "params": [],
-        "returns": "list<mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>>",
-        "wse": false
+        "returns": "list<mpdata<{created_at: int, default: str, enum_id: int, members: list<[str, any]>, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: (int | nil), name: str}>>"
       },
       "err": {
         "kind": "builtin_function",
@@ -347,8 +339,7 @@
             "type": "str"
           }
         ],
-        "returns": "error",
-        "wse": false
+        "returns": "error"
       },
       "exp": {
         "kind": "builtin_function",
@@ -359,8 +350,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "export": {
         "kind": "builtin_function",
@@ -372,8 +362,7 @@
             "type": "{dump?: bool}"
           }
         ],
-        "returns": "(str | bytes)",
-        "wse": false
+        "returns": "(str | bytes)"
       },
       "float": {
         "kind": "builtin_function",
@@ -385,8 +374,7 @@
             "type": "(int | float | bool | datetime | timeval | str | error | enum )"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "floor": {
         "kind": "builtin_function",
@@ -397,8 +385,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "fut": {
         "kind": "builtin_function",
@@ -414,8 +401,7 @@
             "type": "list"
           }
         ],
-        "returns": "future",
-        "wse": false
+        "returns": "future"
       },
       "future": {
         "kind": "builtin_function",
@@ -432,8 +418,7 @@
             "variadic": true
           }
         ],
-        "returns": "future",
-        "wse": false
+        "returns": "future"
       },
       "has_enum": {
         "kind": "builtin_function",
@@ -444,8 +429,18 @@
             "type": "str"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
+      },
+      "has_procedure": {
+        "kind": "builtin_function",
+        "name": "has_procedure",
+        "params": [
+          {
+            "name": "procedure",
+            "type": "str"
+          }
+        ],
+        "returns": "bool"
       },
       "has_type": {
         "kind": "builtin_function",
@@ -456,8 +451,7 @@
             "type": "str"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "has_var": {
         "kind": "builtin_function",
@@ -468,8 +462,7 @@
             "type": "str"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "history_enabled": {
         "kind": "builtin_function",
@@ -481,8 +474,7 @@
             "type": "str"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "import": {
         "kind": "builtin_function",
@@ -511,8 +503,7 @@
             "type": "(int | float | bool | datetime | timeval | str | error | enum)"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "is_array": {
         "kind": "builtin_function",
@@ -523,8 +514,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_ascii": {
         "kind": "builtin_function",
@@ -535,8 +525,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_bool": {
         "kind": "builtin_function",
@@ -547,8 +536,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_bytes": {
         "kind": "builtin_function",
@@ -559,8 +547,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_closure": {
         "kind": "builtin_function",
@@ -571,8 +558,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_datetime": {
         "kind": "builtin_function",
@@ -583,8 +569,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_email": {
         "kind": "builtin_function",
@@ -595,8 +580,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_enum": {
         "kind": "builtin_function",
@@ -607,8 +591,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_err": {
         "kind": "builtin_function",
@@ -619,8 +602,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_float": {
         "kind": "builtin_function",
@@ -631,8 +613,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_future": {
         "kind": "builtin_function",
@@ -643,8 +624,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_inf": {
         "kind": "builtin_function",
@@ -655,8 +635,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_int": {
         "kind": "builtin_function",
@@ -667,8 +646,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_list": {
         "kind": "builtin_function",
@@ -679,8 +657,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_module": {
         "kind": "builtin_function",
@@ -691,8 +668,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_mpdata": {
         "kind": "builtin_function",
@@ -703,8 +679,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_nan": {
         "kind": "builtin_function",
@@ -715,8 +690,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_nil": {
         "kind": "builtin_function",
@@ -727,8 +701,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_raw": {
         "kind": "builtin_function",
@@ -739,8 +712,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_regex": {
         "kind": "builtin_function",
@@ -751,8 +723,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_room": {
         "kind": "builtin_function",
@@ -763,8 +734,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_set": {
         "kind": "builtin_function",
@@ -775,8 +745,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_str": {
         "kind": "builtin_function",
@@ -787,8 +756,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_task": {
         "kind": "builtin_function",
@@ -799,8 +767,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_tel": {
         "kind": "builtin_function",
@@ -811,8 +778,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_template": {
         "kind": "builtin_function",
@@ -823,8 +789,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_thing": {
         "kind": "builtin_function",
@@ -835,8 +800,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_time_zone": {
         "kind": "builtin_function",
@@ -847,8 +811,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_timeval": {
         "kind": "builtin_function",
@@ -859,8 +822,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_tuple": {
         "kind": "builtin_function",
@@ -871,8 +833,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_url": {
         "kind": "builtin_function",
@@ -883,8 +844,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "is_utf8": {
         "kind": "builtin_function",
@@ -895,8 +855,7 @@
             "type": "any"
           }
         ],
-        "returns": "bool",
-        "wse": false
+        "returns": "bool"
       },
       "json_dump": {
         "kind": "builtin_function",
@@ -912,8 +871,7 @@
             "type": "{deep?: int, flags?: int, beautify?: bool}"
           }
         ],
-        "returns": "str",
-        "wse": false
+        "returns": "str"
       },
       "json_load": {
         "kind": "builtin_function",
@@ -924,8 +882,7 @@
             "type": "str"
           }
         ],
-        "returns": "(nil | int | bool | float | str | thing | list)",
-        "wse": false
+        "returns": "(nil | int | bool | float | str | thing | list)"
       },
       "list": {
         "kind": "builtin_function",
@@ -937,8 +894,7 @@
             "type": "(list | tuple | set | dict)"
           }
         ],
-        "returns": "list",
-        "wse": false
+        "returns": "list"
       },
       "log": {
         "kind": "builtin_function",
@@ -949,8 +905,7 @@
             "type": "any"
           }
         ],
-        "returns": "nil",
-        "wse": false
+        "returns": "nil"
       },
       "log10": {
         "kind": "builtin_function",
@@ -961,8 +916,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "log2": {
         "kind": "builtin_function",
@@ -973,8 +927,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "loge": {
         "kind": "builtin_function",
@@ -985,8 +938,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "mod_enum": {
         "kind": "builtin_function",
@@ -1008,6 +960,22 @@
             "name": "value",
             "optional": true,
             "type": "(int | float | str | bytes | thing | typed)"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "mod_procedure": {
+        "kind": "builtin_function",
+        "name": "mod_procedure",
+        "params": [
+          {
+            "name": "procedure",
+            "type": "str"
+          },
+          {
+            "name": "closure",
+            "type": "closure"
           }
         ],
         "returns": "nil",
@@ -1057,8 +1025,23 @@
             "type": "(thing | typed)"
           }
         ],
-        "returns": "typed",
-        "wse": false
+        "returns": "typed"
+      },
+      "new_procedure": {
+        "kind": "builtin_function",
+        "name": "new_procedure",
+        "params": [
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "closure",
+            "type": "closure"
+          }
+        ],
+        "returns": "str",
+        "wse": true
       },
       "new_type": {
         "kind": "builtin_function",
@@ -1081,8 +1064,7 @@
         "kind": "builtin_function",
         "name": "now",
         "params": [],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "nse": {
         "kind": "builtin_function",
@@ -1094,8 +1076,7 @@
             "type": "any"
           }
         ],
-        "returns": "any",
-        "wse": false
+        "returns": "any"
       },
       "pack": {
         "kind": "builtin_function",
@@ -1106,8 +1087,7 @@
             "type": "any"
           }
         ],
-        "returns": "mpdata",
-        "wse": false
+        "returns": "mpdata"
       },
       "pow": {
         "kind": "builtin_function",
@@ -1122,8 +1102,35 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
+      },
+      "procedure_doc": {
+        "kind": "builtin_function",
+        "name": "procedure_doc",
+        "params": [
+          {
+            "name": "procedure",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      },
+      "procedure_info": {
+        "kind": "builtin_function",
+        "name": "procedure_info",
+        "params": [
+          {
+            "name": "procedure",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{arguments: list<str>, created_at: int, definition: str, doc: str, name: str, with_side_effects: bool}>"
+      },
+      "procedures_info": {
+        "kind": "builtin_function",
+        "name": "procedures_info",
+        "params": [],
+        "returns": "list<mpdata<{arguments: list<str>, created_at: int, definition: str, doc: str, name: str, with_side_effects: bool}>>"
       },
       "raise": {
         "kind": "builtin_function",
@@ -1135,15 +1142,13 @@
             "type": "error"
           }
         ],
-        "returns": "error",
-        "wse": false
+        "returns": "error"
       },
       "rand": {
         "kind": "builtin_function",
         "name": "rand",
         "params": [],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "randint": {
         "kind": "builtin_function",
@@ -1158,8 +1163,7 @@
             "type": "int"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "randstr": {
         "kind": "builtin_function",
@@ -1175,8 +1179,7 @@
             "type": "str"
           }
         ],
-        "returns": "str",
-        "wse": false
+        "returns": "str"
       },
       "range": {
         "kind": "builtin_function",
@@ -1197,8 +1200,7 @@
             "type": "int"
           }
         ],
-        "returns": "list<int>",
-        "wse": false
+        "returns": "list<int>"
       },
       "refs": {
         "kind": "builtin_function",
@@ -1209,8 +1211,7 @@
             "type": "any"
           }
         ],
-        "returns": "int",
-        "wse": false
+        "returns": "int"
       },
       "regex": {
         "kind": "builtin_function",
@@ -1226,8 +1227,7 @@
             "type": "int"
           }
         ],
-        "returns": "regex",
-        "wse": false
+        "returns": "regex"
       },
       "rename_enum": {
         "kind": "builtin_function",
@@ -1235,6 +1235,22 @@
         "params": [
           {
             "name": "enum",
+            "type": "str"
+          },
+          {
+            "name": "new_name",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "rename_procedure": {
+        "kind": "builtin_function",
+        "name": "rename_procedure",
+        "params": [
+          {
+            "name": "procedure",
             "type": "str"
           },
           {
@@ -1271,15 +1287,13 @@
             "type": "(int | str)"
           }
         ],
-        "returns": "room",
-        "wse": false
+        "returns": "room"
       },
       "root": {
         "kind": "builtin_function",
         "name": "root",
         "params": [],
-        "returns": "(thing | typed | nil)",
-        "wse": false
+        "returns": "(thing | typed | nil)"
       },
       "round": {
         "kind": "builtin_function",
@@ -1295,8 +1309,24 @@
             "type": "int"
           }
         ],
-        "returns": "(int | float)",
-        "wse": false
+        "returns": "(int | float)"
+      },
+      "run": {
+        "kind": "builtin_function",
+        "name": "run",
+        "params": [
+          {
+            "name": "procedure",
+            "type": "str"
+          },
+          {
+            "name": "args",
+            "optional": true,
+            "type": "any",
+            "variadic": true
+          }
+        ],
+        "returns": "any"
       },
       "set": {
         "kind": "builtin_function",
@@ -1314,8 +1344,7 @@
             "variadic": true
           }
         ],
-        "returns": "set",
-        "wse": false
+        "returns": "set"
       },
       "set_enum": {
         "kind": "builtin_function",
@@ -1363,8 +1392,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "sqrt": {
         "kind": "builtin_function",
@@ -1375,8 +1403,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "str": {
         "kind": "builtin_function",
@@ -1388,8 +1415,7 @@
             "type": "any"
           }
         ],
-        "returns": "str",
-        "wse": false
+        "returns": "str"
       },
       "tan": {
         "kind": "builtin_function",
@@ -1400,8 +1426,7 @@
             "type": "(int | float)"
           }
         ],
-        "returns": "float",
-        "wse": false
+        "returns": "float"
       },
       "task": {
         "kind": "builtin_function",
@@ -1429,8 +1454,7 @@
         "kind": "builtin_function",
         "name": "tasks",
         "params": [],
-        "returns": "list<task>",
-        "wse": false
+        "returns": "list<task>"
       },
       "template": {
         "kind": "builtin_function",
@@ -1441,8 +1465,7 @@
             "type": "str"
           }
         ],
-        "returns": "template",
-        "wse": false
+        "returns": "template"
       },
       "thing": {
         "kind": "builtin_function",
@@ -1454,15 +1477,13 @@
             "type": "int"
           }
         ],
-        "returns": "(thing | typed)",
-        "wse": false
+        "returns": "(thing | typed)"
       },
       "time_zones_info": {
         "kind": "builtin_function",
         "name": "time_zones_info",
         "params": [],
-        "returns": "list<str>",
-        "wse": false
+        "returns": "list<str>"
       },
       "timeit": {
         "kind": "builtin_function",
@@ -1473,8 +1494,7 @@
             "type": "any"
           }
         ],
-        "returns": "{time: float, data: any}",
-        "wse": false
+        "returns": "{time: float, data: any}"
       },
       "timeval": {
         "kind": "builtin_function",
@@ -1516,8 +1536,7 @@
             "type": "str"
           }
         ],
-        "returns": "timeval",
-        "wse": false
+        "returns": "timeval"
       },
       "try": {
         "kind": "builtin_function",
@@ -1534,8 +1553,7 @@
             "variadic": true
           }
         ],
-        "returns": "any",
-        "wse": false
+        "returns": "any"
       },
       "type": {
         "kind": "builtin_function",
@@ -1546,8 +1564,66 @@
             "type": "any"
           }
         ],
-        "returns": "str",
-        "wse": false
+        "returns": "str"
+      },
+      "type_all": {
+        "kind": "builtin_function",
+        "name": "type_all",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "returns": "set<typed>"
+      },
+      "type_assert": {
+        "kind": "builtin_function",
+        "name": "type_assert",
+        "params": [
+          {
+            "name": "value",
+            "type": "any"
+          },
+          {
+            "name": "types",
+            "type": "(str | list<str>)"
+          },
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "type_count": {
+        "kind": "builtin_function",
+        "name": "type_count",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "returns": "int"
+      },
+      "type_info": {
+        "kind": "builtin_function",
+        "name": "type_info",
+        "params": [
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{auto_index: bool, created_at: int, fields: list<tuple<str, str>>, hide_id: bool, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: int, name: str, relations: thing<{definition: str, property: str, type: str}>, type_id: int, wrap_only: bool}>"
+      },
+      "types_info": {
+        "kind": "builtin_function",
+        "name": "types_info",
+        "params": [],
+        "returns": "list<mpdata<{auto_index: bool, created_at: int, fields: list<tuple<str, str>>, hide_id: bool, methods: thing<{arguments: list<str>, definition: str, doc: str, with_side_effects: bool}>, modified_at: int, name: str, relations: thing<{definition: str, property: str, type: str}>, type_id: int, wrap_only: bool}>>"
       },
       "uuid": {
         "kind": "builtin_function",
@@ -1559,8 +1635,7 @@
             "type": "(bytes | str)"
           }
         ],
-        "returns": "uuid",
-        "wse": false
+        "returns": "uuid"
       },
       "wse": {
         "kind": "builtin_function",
@@ -1600,8 +1675,7 @@
                 "type": "(str | bytes)"
               }
             ],
-            "returns": "bytes",
-            "wse": false
+            "returns": "bytes"
           },
           "encrypt": {
             "kind": "method",
@@ -1613,16 +1687,14 @@
                 "type": "(str | bytes)"
               }
             ],
-            "returns": "bytes",
-            "wse": false
+            "returns": "bytes"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "bytes",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           }
         },
         "name": "bytes"
@@ -1642,16 +1714,14 @@
                 "variadic": true
               }
             ],
-            "returns": "any",
-            "wse": false
+            "returns": "any"
           },
           "doc": {
             "kind": "method",
             "name": "doc",
             "owner": "closure",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           }
         },
         "name": "closure"
@@ -1670,8 +1740,7 @@
                 "type": "str"
               }
             ],
-            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
-            "wse": false
+            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})"
           },
           "format": {
             "kind": "method",
@@ -1683,8 +1752,7 @@
                 "type": "str"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "move": {
             "kind": "method",
@@ -1700,8 +1768,7 @@
                 "type": "int"
               }
             ],
-            "returns": "datetime",
-            "wse": false
+            "returns": "datetime"
           },
           "replace": {
             "kind": "method",
@@ -1713,8 +1780,7 @@
                 "type": "{year?: int, month?: int, day?: int, hour?: int, minute?: int, second?: int}"
               }
             ],
-            "returns": "datetime",
-            "wse": false
+            "returns": "datetime"
           },
           "to": {
             "kind": "method",
@@ -1726,40 +1792,35 @@
                 "type": "str"
               }
             ],
-            "returns": "datetime",
-            "wse": false
+            "returns": "datetime"
           },
           "week": {
             "kind": "method",
             "name": "week",
             "owner": "datetime",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "weekday": {
             "kind": "method",
             "name": "weekday",
             "owner": "datetime",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "yday": {
             "kind": "method",
             "name": "yday",
             "owner": "datetime",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "zone": {
             "kind": "method",
             "name": "zone",
             "owner": "datetime",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           }
         },
         "name": "datetime"
@@ -1786,8 +1847,7 @@
                 "type": "int"
               }
             ],
-            "returns": "dict<K:V>",
-            "wse": false
+            "returns": "dict<K:V>"
           },
           "del": {
             "kind": "method",
@@ -1813,8 +1873,7 @@
                 "type": "int"
               }
             ],
-            "returns": "dict<K:V>",
-            "wse": false
+            "returns": "dict<K:V>"
           },
           "each": {
             "kind": "method",
@@ -1826,8 +1885,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "filter": {
             "kind": "method",
@@ -1839,8 +1897,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "dict<K:V>",
-            "wse": false
+            "returns": "dict<K:V>"
           },
           "get": {
             "kind": "method",
@@ -1857,8 +1914,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(V | any)",
-            "wse": false
+            "returns": "(V | any)"
           },
           "has": {
             "kind": "method",
@@ -1870,24 +1926,21 @@
                 "type": "(int | str | uuid)"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "keys": {
             "kind": "method",
             "name": "keys",
             "owner": "dict",
             "params": [],
-            "returns": "list<K>",
-            "wse": false
+            "returns": "list<K>"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "dict",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -1899,16 +1952,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "restriction": {
             "kind": "method",
             "name": "restriction",
             "owner": "dict",
             "params": [],
-            "returns": "[str, str]",
-            "wse": false
+            "returns": "[str, str]"
           },
           "set": {
             "kind": "method",
@@ -1932,8 +1983,7 @@
             "name": "values",
             "owner": "dict",
             "params": [],
-            "returns": "list<V>",
-            "wse": false
+            "returns": "list<V>"
           },
           "vmap": {
             "kind": "method",
@@ -1945,8 +1995,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "dict<K:any>",
-            "wse": false
+            "returns": "dict<K:any>"
           }
         },
         "name": "dict"
@@ -1959,16 +2008,14 @@
             "name": "name",
             "owner": "enum",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "value": {
             "kind": "method",
             "name": "value",
             "owner": "enum",
             "params": [],
-            "returns": "(int | float | str | bytes | thing | typed)",
-            "wse": false
+            "returns": "(int | float | str | bytes | thing | typed)"
           }
         },
         "name": "enum"
@@ -1981,16 +2028,14 @@
             "name": "code",
             "owner": "error",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "msg": {
             "kind": "method",
             "name": "msg",
             "owner": "error",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           }
         },
         "name": "error"
@@ -2013,8 +2058,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "self",
-            "wse": false
+            "returns": "self"
           },
           "then": {
             "kind": "method",
@@ -2026,8 +2070,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "self",
-            "wse": false
+            "returns": "self"
           }
         },
         "name": "future"
@@ -2040,8 +2083,7 @@
             "name": "bit_count",
             "owner": "int",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "of_type": {
             "kind": "method",
@@ -2053,8 +2095,7 @@
                 "type": "str"
               }
             ],
-            "returns": "typed",
-            "wse": false
+            "returns": "typed"
           }
         },
         "name": "int"
@@ -2067,8 +2108,7 @@
             "name": "choice",
             "owner": "list",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "clear": {
             "kind": "method",
@@ -2089,8 +2129,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "count": {
             "kind": "method",
@@ -2102,8 +2141,7 @@
                 "type": "any"
               }
             ],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "dup": {
             "kind": "method",
@@ -2116,8 +2154,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "each": {
             "kind": "method",
@@ -2129,8 +2166,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "every": {
             "kind": "method",
@@ -2142,8 +2178,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "extend": {
             "kind": "method",
@@ -2194,8 +2229,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "find": {
             "kind": "method",
@@ -2212,8 +2246,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "find_index": {
             "kind": "method",
@@ -2225,8 +2258,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "first": {
             "kind": "method",
@@ -2239,8 +2271,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "flat": {
             "kind": "method",
@@ -2253,8 +2284,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "has": {
             "kind": "method",
@@ -2266,8 +2296,7 @@
                 "type": "any"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "index_of": {
             "kind": "method",
@@ -2279,16 +2308,14 @@
                 "type": "any"
               }
             ],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "is_unique": {
             "kind": "method",
             "name": "is_unique",
             "owner": "list",
             "params": [],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "join": {
             "kind": "method",
@@ -2301,8 +2328,7 @@
                 "type": "str"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "last": {
             "kind": "method",
@@ -2315,16 +2341,14 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "list",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -2336,16 +2360,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "map_id": {
             "kind": "method",
             "name": "map_id",
             "owner": "list",
             "params": [],
-            "returns": "list<int>",
-            "wse": false
+            "returns": "list<int>"
           },
           "map_type": {
             "kind": "method",
@@ -2362,8 +2384,7 @@
                 "type": "bool"
               }
             ],
-            "returns": "list<typed>",
-            "wse": false
+            "returns": "list<typed>"
           },
           "map_wrap": {
             "kind": "method",
@@ -2376,24 +2397,21 @@
                 "type": "str"
               }
             ],
-            "returns": "list<wrap<T:typed>>",
-            "wse": false
+            "returns": "list<wrap<T:typed>>"
           },
           "max": {
             "kind": "method",
             "name": "max",
             "owner": "list",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "min": {
             "kind": "method",
             "name": "min",
             "owner": "list",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "pop": {
             "kind": "method",
@@ -2432,8 +2450,7 @@
                 "type": "any"
               }
             ],
-            "returns": "any",
-            "wse": false
+            "returns": "any"
           },
           "remove": {
             "kind": "method",
@@ -2458,16 +2475,14 @@
             "name": "restriction",
             "owner": "list",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           },
           "reverse": {
             "kind": "method",
             "name": "reverse",
             "owner": "list",
             "params": [],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "shift": {
             "kind": "method",
@@ -2487,8 +2502,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "sort": {
             "kind": "method",
@@ -2506,8 +2520,7 @@
                 "type": "bool"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "splice": {
             "kind": "method",
@@ -2544,16 +2557,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "(int | float)",
-            "wse": false
+            "returns": "(int | float)"
           },
           "unique": {
             "kind": "method",
             "name": "unique",
             "owner": "list",
             "params": [],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "unshift": {
             "kind": "method",
@@ -2580,16 +2591,14 @@
             "name": "len",
             "owner": "mpdata",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "load": {
             "kind": "method",
             "name": "load",
             "owner": "mpdata",
             "params": [],
-            "returns": "(nil | int | bool | float | str | bytes | thing | list)",
-            "wse": false
+            "returns": "(nil | int | bool | float | str | bytes | thing | list)"
           }
         },
         "name": "mpdata"
@@ -2612,8 +2621,7 @@
                 "type": "str"
               }
             ],
-            "returns": "(list<str> | nil)",
-            "wse": false
+            "returns": "(list<str> | nil)"
           },
           "test": {
             "kind": "method",
@@ -2625,8 +2633,7 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           }
         },
         "name": "regex"
@@ -2660,24 +2667,21 @@
                 "variadic": true
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "id": {
             "kind": "method",
             "name": "id",
             "owner": "room",
             "params": [],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "name": {
             "kind": "method",
             "name": "name",
             "owner": "room",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           },
           "set_name": {
             "kind": "method",
@@ -2731,8 +2735,7 @@
                 "type": "int"
               }
             ],
-            "returns": "set<T>",
-            "wse": false
+            "returns": "set<T>"
           },
           "dup": {
             "kind": "method",
@@ -2745,8 +2748,7 @@
                 "type": "int"
               }
             ],
-            "returns": "set<T>",
-            "wse": false
+            "returns": "set<T>"
           },
           "each": {
             "kind": "method",
@@ -2758,8 +2760,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "every": {
             "kind": "method",
@@ -2771,8 +2772,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "filter": {
             "kind": "method",
@@ -2784,8 +2784,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "set<T>",
-            "wse": false
+            "returns": "set<T>"
           },
           "find": {
             "kind": "method",
@@ -2802,8 +2801,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "has": {
             "kind": "method",
@@ -2815,16 +2813,14 @@
                 "type": "(thing | typed)"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "set",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -2836,16 +2832,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "map_id": {
             "kind": "method",
             "name": "map_id",
             "owner": "set",
             "params": [],
-            "returns": "list<int>",
-            "wse": false
+            "returns": "list<int>"
           },
           "map_wrap": {
             "kind": "method",
@@ -2858,16 +2852,14 @@
                 "type": "str"
               }
             ],
-            "returns": "list<wrap<T:typed>>",
-            "wse": false
+            "returns": "list<wrap<T:typed>>"
           },
           "one": {
             "kind": "method",
             "name": "one",
             "owner": "set",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "reduce": {
             "kind": "method",
@@ -2884,8 +2876,7 @@
                 "type": "any"
               }
             ],
-            "returns": "any",
-            "wse": false
+            "returns": "any"
           },
           "remove": {
             "kind": "method",
@@ -2911,8 +2902,7 @@
             "name": "restriction",
             "owner": "set",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           },
           "some": {
             "kind": "method",
@@ -2924,8 +2914,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           }
         },
         "name": "set"
@@ -2943,8 +2932,7 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "ends_with": {
             "kind": "method",
@@ -2956,24 +2944,21 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "str",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "lower": {
             "kind": "method",
             "name": "lower",
             "owner": "str",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "replace": {
             "kind": "method",
@@ -2994,8 +2979,7 @@
                 "type": "int"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "split": {
             "kind": "method",
@@ -3013,8 +2997,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<str>",
-            "wse": false
+            "returns": "list<str>"
           },
           "starts_with": {
             "kind": "method",
@@ -3026,40 +3009,35 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "trim": {
             "kind": "method",
             "name": "trim",
             "owner": "str",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "trim_left": {
             "kind": "method",
             "name": "trim_left",
             "owner": "str",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "trim_right": {
             "kind": "method",
             "name": "trim_right",
             "owner": "str",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "upper": {
             "kind": "method",
             "name": "upper",
             "owner": "str",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           }
         },
         "name": "str"
@@ -3102,16 +3080,14 @@
             "name": "args",
             "owner": "task",
             "params": [],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "at": {
             "kind": "method",
             "name": "at",
             "owner": "task",
             "params": [],
-            "returns": "(datetime | nil)",
-            "wse": false
+            "returns": "(datetime | nil)"
           },
           "cancel": {
             "kind": "method",
@@ -3126,8 +3102,7 @@
             "name": "closure",
             "owner": "task",
             "params": [],
-            "returns": "closure",
-            "wse": false
+            "returns": "closure"
           },
           "del": {
             "kind": "method",
@@ -3142,24 +3117,21 @@
             "name": "err",
             "owner": "task",
             "params": [],
-            "returns": "(error | nil)",
-            "wse": false
+            "returns": "(error | nil)"
           },
           "id": {
             "kind": "method",
             "name": "id",
             "owner": "task",
             "params": [],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "owner": {
             "kind": "method",
             "name": "owner",
             "owner": "task",
             "params": [],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "set_args": {
             "kind": "method",
@@ -3211,8 +3183,7 @@
             "name": "len",
             "owner": "template",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "render": {
             "kind": "method",
@@ -3225,8 +3196,7 @@
                 "type": "(thing | typed)"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           }
         },
         "name": "template"
@@ -3266,8 +3236,7 @@
                 "type": "int"
               }
             ],
-            "returns": "thing",
-            "wse": false
+            "returns": "thing"
           },
           "del": {
             "kind": "method",
@@ -3293,8 +3262,7 @@
                 "type": "int"
               }
             ],
-            "returns": "thing<V>",
-            "wse": false
+            "returns": "thing<V>"
           },
           "each": {
             "kind": "method",
@@ -3306,8 +3274,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "equals": {
             "kind": "method",
@@ -3324,8 +3291,7 @@
                 "type": "int"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "filter": {
             "kind": "method",
@@ -3337,8 +3303,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "thing<V>",
-            "wse": false
+            "returns": "thing<V>"
           },
           "get": {
             "kind": "method",
@@ -3355,8 +3320,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(V | any)",
-            "wse": false
+            "returns": "(V | any)"
           },
           "has": {
             "kind": "method",
@@ -3368,32 +3332,28 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "id": {
             "kind": "method",
             "name": "id",
             "owner": "thing",
             "params": [],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "keys": {
             "kind": "method",
             "name": "keys",
             "owner": "thing",
             "params": [],
-            "returns": "list<str>",
-            "wse": false
+            "returns": "list<str>"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "thing",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -3405,8 +3365,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "remove": {
             "kind": "method",
@@ -3461,8 +3420,7 @@
             "name": "restriction",
             "owner": "thing",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           },
           "search": {
             "kind": "method",
@@ -3479,8 +3437,7 @@
                 "type": "{deep?: int, limit?: int}"
               }
             ],
-            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
-            "wse": false
+            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>"
           },
           "set": {
             "kind": "method",
@@ -3517,8 +3474,7 @@
             "name": "values",
             "owner": "thing",
             "params": [],
-            "returns": "list<V>",
-            "wse": false
+            "returns": "list<V>"
           },
           "vmap": {
             "kind": "method",
@@ -3530,8 +3486,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "thing",
-            "wse": false
+            "returns": "thing"
           },
           "wrap": {
             "kind": "method",
@@ -3544,8 +3499,7 @@
                 "type": "str"
               }
             ],
-            "returns": "wrap<self:typed>",
-            "wse": false
+            "returns": "wrap<self:typed>"
           }
         },
         "name": "thing"
@@ -3564,8 +3518,7 @@
                 "type": "str"
               }
             ],
-            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})",
-            "wse": false
+            "returns": "(int | {day: int, gmt_offset: int, hour: int, minute: int, month: int, second: int, year: int})"
           },
           "format": {
             "kind": "method",
@@ -3577,8 +3530,7 @@
                 "type": "str"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "move": {
             "kind": "method",
@@ -3594,8 +3546,7 @@
                 "type": "int"
               }
             ],
-            "returns": "timeval",
-            "wse": false
+            "returns": "timeval"
           },
           "replace": {
             "kind": "method",
@@ -3607,8 +3558,7 @@
                 "type": "{year?: int, month?: int, day?: int, hour?: int, minute?: int, second?: int}"
               }
             ],
-            "returns": "timeval",
-            "wse": false
+            "returns": "timeval"
           },
           "to": {
             "kind": "method",
@@ -3620,40 +3570,35 @@
                 "type": "str"
               }
             ],
-            "returns": "timeval",
-            "wse": false
+            "returns": "timeval"
           },
           "week": {
             "kind": "method",
             "name": "week",
             "owner": "timeval",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "weekday": {
             "kind": "method",
             "name": "weekday",
             "owner": "timeval",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "yday": {
             "kind": "method",
             "name": "yday",
             "owner": "timeval",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "zone": {
             "kind": "method",
             "name": "zone",
             "owner": "timeval",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           }
         },
         "name": "timeval"
@@ -3666,8 +3611,7 @@
             "name": "choice",
             "owner": "tuple",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "copy": {
             "kind": "method",
@@ -3680,8 +3624,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "count": {
             "kind": "method",
@@ -3693,8 +3636,7 @@
                 "type": "any"
               }
             ],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "dup": {
             "kind": "method",
@@ -3707,8 +3649,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "each": {
             "kind": "method",
@@ -3720,8 +3661,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "every": {
             "kind": "method",
@@ -3733,8 +3673,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "filter": {
             "kind": "method",
@@ -3746,8 +3685,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "find": {
             "kind": "method",
@@ -3764,8 +3702,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "find_index": {
             "kind": "method",
@@ -3777,8 +3714,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "first": {
             "kind": "method",
@@ -3791,8 +3727,7 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "flat": {
             "kind": "method",
@@ -3805,8 +3740,7 @@
                 "type": "int"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "has": {
             "kind": "method",
@@ -3818,8 +3752,7 @@
                 "type": "any"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "index_of": {
             "kind": "method",
@@ -3831,16 +3764,14 @@
                 "type": "any"
               }
             ],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "is_unique": {
             "kind": "method",
             "name": "is_unique",
             "owner": "tuple",
             "params": [],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "join": {
             "kind": "method",
@@ -3853,8 +3784,7 @@
                 "type": "str"
               }
             ],
-            "returns": "str",
-            "wse": false
+            "returns": "str"
           },
           "last": {
             "kind": "method",
@@ -3867,16 +3797,14 @@
                 "type": "any"
               }
             ],
-            "returns": "(T | any)",
-            "wse": false
+            "returns": "(T | any)"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "tuple",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -3888,16 +3816,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "map_id": {
             "kind": "method",
             "name": "map_id",
             "owner": "tuple",
             "params": [],
-            "returns": "list<int>",
-            "wse": false
+            "returns": "list<int>"
           },
           "map_type": {
             "kind": "method",
@@ -3914,8 +3840,7 @@
                 "type": "bool"
               }
             ],
-            "returns": "list<typed>",
-            "wse": false
+            "returns": "list<typed>"
           },
           "map_wrap": {
             "kind": "method",
@@ -3928,24 +3853,21 @@
                 "type": "str"
               }
             ],
-            "returns": "list<wrap<T:typed>>",
-            "wse": false
+            "returns": "list<wrap<T:typed>>"
           },
           "max": {
             "kind": "method",
             "name": "max",
             "owner": "tuple",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "min": {
             "kind": "method",
             "name": "min",
             "owner": "tuple",
             "params": [],
-            "returns": "T",
-            "wse": false
+            "returns": "T"
           },
           "reduce": {
             "kind": "method",
@@ -3962,24 +3884,21 @@
                 "type": "any"
               }
             ],
-            "returns": "any",
-            "wse": false
+            "returns": "any"
           },
           "restriction": {
             "kind": "method",
             "name": "restriction",
             "owner": "tuple",
             "params": [],
-            "returns": "(str | nil)",
-            "wse": false
+            "returns": "(str | nil)"
           },
           "reverse": {
             "kind": "method",
             "name": "reverse",
             "owner": "tuple",
             "params": [],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "some": {
             "kind": "method",
@@ -3991,8 +3910,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "sort": {
             "kind": "method",
@@ -4010,8 +3928,7 @@
                 "type": "bool"
               }
             ],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           },
           "sum": {
             "kind": "method",
@@ -4024,16 +3941,14 @@
                 "type": "closure"
               }
             ],
-            "returns": "(int | float)",
-            "wse": false
+            "returns": "(int | float)"
           },
           "unique": {
             "kind": "method",
             "name": "unique",
             "owner": "tuple",
             "params": [],
-            "returns": "list<T>",
-            "wse": false
+            "returns": "list<T>"
           }
         },
         "name": "tuple"
@@ -4065,8 +3980,7 @@
                 "type": "int"
               }
             ],
-            "returns": "thing",
-            "wse": false
+            "returns": "thing"
           },
           "dup": {
             "kind": "method",
@@ -4079,8 +3993,7 @@
                 "type": "int"
               }
             ],
-            "returns": "self",
-            "wse": false
+            "returns": "self"
           },
           "each": {
             "kind": "method",
@@ -4092,8 +4005,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "nil",
-            "wse": false
+            "returns": "nil"
           },
           "equals": {
             "kind": "method",
@@ -4110,8 +4022,7 @@
                 "type": "int"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "filter": {
             "kind": "method",
@@ -4123,8 +4034,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "thing",
-            "wse": false
+            "returns": "thing"
           },
           "get": {
             "kind": "method",
@@ -4141,8 +4051,7 @@
                 "type": "any"
               }
             ],
-            "returns": "any",
-            "wse": false
+            "returns": "any"
           },
           "has": {
             "kind": "method",
@@ -4154,32 +4063,28 @@
                 "type": "str"
               }
             ],
-            "returns": "bool",
-            "wse": false
+            "returns": "bool"
           },
           "id": {
             "kind": "method",
             "name": "id",
             "owner": "typed",
             "params": [],
-            "returns": "(int | nil)",
-            "wse": false
+            "returns": "(int | nil)"
           },
           "keys": {
             "kind": "method",
             "name": "keys",
             "owner": "typed",
             "params": [],
-            "returns": "list<str>",
-            "wse": false
+            "returns": "list<str>"
           },
           "len": {
             "kind": "method",
             "name": "len",
             "owner": "typed",
             "params": [],
-            "returns": "int",
-            "wse": false
+            "returns": "int"
           },
           "map": {
             "kind": "method",
@@ -4191,8 +4096,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "search": {
             "kind": "method",
@@ -4209,8 +4113,7 @@
                 "type": "{deep?: int, limit?: int}"
               }
             ],
-            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>",
-            "wse": false
+            "returns": "list<{parent: (thing | typed), parent_type: str, key: str, key_type: str}>"
           },
           "set": {
             "kind": "method",
@@ -4242,8 +4145,7 @@
             "name": "values",
             "owner": "typed",
             "params": [],
-            "returns": "list",
-            "wse": false
+            "returns": "list"
           },
           "vmap": {
             "kind": "method",
@@ -4255,8 +4157,7 @@
                 "type": "closure"
               }
             ],
-            "returns": "thing",
-            "wse": false
+            "returns": "thing"
           },
           "wrap": {
             "kind": "method",
@@ -4269,8 +4170,7 @@
                 "type": "str"
               }
             ],
-            "returns": "wrap<self:typed>",
-            "wse": false
+            "returns": "wrap<self:typed>"
           }
         },
         "name": "typed"
@@ -4288,8 +4188,7 @@
             "name": "unwrap",
             "owner": "wrap",
             "params": [],
-            "returns": "(thing | typed)",
-            "wse": false
+            "returns": "(thing | typed)"
           }
         },
         "name": "wrap"

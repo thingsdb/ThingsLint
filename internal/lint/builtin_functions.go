@@ -45,6 +45,8 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkSetEnum(srcName, call)
 	case "set_type":
 		return checkSetType(srcName, call)
+	case "run":
+		return checkRun(srcName, call)
 	}
 	return nil
 }
@@ -500,7 +502,7 @@ func relTargetType(fieldType string) (string, bool) {
 
 func checkNew(srcName string, call parser.Call) []Diagnostic {
 	if len(call.Args) == 0 || call.Args[0].Literal == "" {
-		return nil // dynamic type name, e.g. new(tp)
+		return nil
 	}
 	typeName := call.Args[0].Literal
 	suggestion := typeName + "{}"
@@ -514,6 +516,26 @@ func checkNew(srcName string, call parser.Call) []Diagnostic {
 			Line:    call.Line,
 			Col:     call.Col,
 			Message: fmt.Sprintf("avoid 'new(%q, ...)' with a string literal; use '%s' instead", typeName, suggestion),
+		},
+	}
+}
+
+func checkRun(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) == 0 || call.Args[0].Literal == "" {
+		return nil
+	}
+	procedureName := call.Args[0].Literal
+	suggestion := procedureName + "()"
+	if len(call.Args) >= 2 {
+		suggestion = procedureName + "(...)"
+	}
+	return []Diagnostic{
+		{
+			Code:    CodePreferDirectSyntax,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("avoid 'run(%q, ...)' with a string literal; use '%s' instead", procedureName, suggestion),
 		},
 	}
 }

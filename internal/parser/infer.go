@@ -432,3 +432,10 @@ func tryReturnType(args []CallArg) string {
 	}
 	return "(error | " + stmtType + ")"
 }
+
+func typeAllReturnType(args []CallArg) string {
+	if len(args) == 0 || args[0].Literal == "" {
+		return "set<typed>"
+	}
+	return "set<" + args[0].Literal + ">"
+}

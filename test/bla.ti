@@ -1,2 +1,24 @@
-name = 'Iris';
-`Hello {name.upper()}`;
+try(commit('Source: collection `app`'));
+
+new_type('App');
+new_type('User');
+
+
+set_type('App', {
+	users: '{User}',
+});
+set_type('User', {
+	name: 'str',
+});
+
+
+
+
+new_procedure('get_user', |name: str| -> (User | nil) {
+	.users.find(|u| u.name == name);
+});
+
+
+.to_type('App');
+
+'DONE';

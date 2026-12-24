@@ -399,6 +399,60 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 	}, true
 }
 
+func (p *Parser) peekTypeAssert() (typeNarrowing, bool) {
+	// Expect: ( ident , ...
+	if p.peekAt(0).Kind != lexer.LParen ||
+		p.peekAt(1).Kind != lexer.Ident ||
+		p.peekAt(2).Kind != lexer.Comma {
+		return typeNarrowing{}, false
+	}
+	varName := p.peekAt(1).Literal
+
+	// Form 1: type_assert(x, 'User') or type_assert(x, 'User', 'msg')
+	if p.peekAt(3).Kind == lexer.String {
+		return typeNarrowing{
+			varName:    varName,
+			stripTypes: []string{strings.Trim(p.peekAt(3).Literal, `'"`)},
+			exactMatch: true,
+		}, true
+	}
+
+	// Form 2: type_assert(x, ['int', 'float']) or type_assert(x, ['int', 'float'], 'msg')
+	if p.peekAt(3).Kind == lexer.LBracket {
+		var types []string
+		off := 4
+		for {
+			tok := p.peekAt(off)
+			if tok.Kind == lexer.RBracket {
+				break
+			}
+			if tok.Kind != lexer.String {
+				return typeNarrowing{}, false
+			}
+			types = append(types, strings.Trim(tok.Literal, `'"`))
+			off++
+			if p.peekAt(off).Kind == lexer.Comma {
+				off++
+				continue
+			}
+			if p.peekAt(off).Kind == lexer.RBracket {
+				break
+			}
+			return typeNarrowing{}, false
+		}
+		if len(types) == 0 {
+			return typeNarrowing{}, false
+		}
+		return typeNarrowing{
+			varName:    varName,
+			stripTypes: types,
+			exactMatch: true,
+		}, true
+	}
+
+	return typeNarrowing{}, false
+}
+
 func (p *Parser) joinTokens(start, end int) string {
 	s := ""
 	for i := start; i < end; i++ {
