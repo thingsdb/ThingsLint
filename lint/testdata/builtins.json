@@ -371,7 +371,7 @@
           {
             "name": "value",
             "optional": true,
-            "type": "(int | float | bool | datetime | timeval | str | error | enum )"
+            "type": "(int | float | bool | datetime | timeval | str | error | enum)"
           }
         ],
         "returns": "float"
@@ -504,6 +504,29 @@
           }
         ],
         "returns": "int"
+      },
+      "interface": {
+        "kind": "builtin_function",
+        "name": "interface",
+        "params": [
+          {
+            "name": "interface",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>"
+      },
+      "interfaces": {
+        "kind": "builtin_function",
+        "name": "interfaces",
+        "params": [
+          {
+            "name": "options",
+            "optional": true,
+            "type": "{include_builtins?: bool, include_root?: bool, include_types?: bool, include_wpo_types?: bool, include_enums?: bool, include_procedures?: bool, include_modules?: bool}"
+          }
+        ],
+        "returns": "mpdata<{version: str, scope: str, root?: {kind: str, name?: str, type?: str, keys?: {str: str}}, types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, enums?: thing<{kind: str, name: str, type: str, default: str, members: {str: any}, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, procedures?: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, modules?: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, builtins?: {types: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, functions: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, constants: {str: str}}}>"
       },
       "is_array": {
         "kind": "builtin_function",
@@ -1357,6 +1380,22 @@
           {
             "name": "members",
             "type": "thing<(int | float | str | bytes | thing | typed)>"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "set_interface": {
+        "kind": "builtin_function",
+        "name": "set_interface",
+        "params": [
+          {
+            "name": "interface",
+            "type": "str"
+          },
+          {
+            "name": "signature",
+            "type": "str"
           }
         ],
         "returns": "nil",
@@ -3248,7 +3287,7 @@
                 "type": "str"
               }
             ],
-            "returns": "T",
+            "returns": "V",
             "wse": true
           },
           "dup": {

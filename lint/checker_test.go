@@ -4612,3 +4612,43 @@ also_missing.foo();
 		}
 	})
 }
+
+func TestCheckAll_InterfacesUnknownOption(t *testing.T) {
+	t.Run("flags unknown option in interfaces()", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+interfaces({built: true});
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+
+		var hasUnknownProp bool
+		for _, d := range diags {
+			if d.Code == CodeUnknownProperty {
+				hasUnknownProp = true
+			}
+		}
+		if !hasUnknownProp {
+			t.Fatalf("expected %s for unknown option 'built', got %+v", CodeUnknownProperty, diags)
+		}
+	})
+
+	t.Run("allows valid options in interfaces()", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+interfaces({include_builtins: true, include_root: false});
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics for valid options, got %+v", diags)
+		}
+	})
+}

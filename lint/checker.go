@@ -38,8 +38,6 @@ const (
 	CodeInvalidRegex         = "invalid-regex"
 )
 
-
-
 type Diagnostic struct {
 	Code    string
 	Source  string
@@ -497,6 +495,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					argType = "'" + arg.Literal + "'"
 				} else if arg.Type == "int" && arg.Literal != "" && types.HasIntLiteral(expected) {
 					argType = arg.Literal
+				}
+				if valid := lookupParamOptions(ifaces, call, i); len(valid) > 0 && strings.HasPrefix(argType, "{") {
+					diags = append(diags, checkOptionsMap(src.Name, call, i, params[paramIdx].Name, valid)...)
+					continue
 				}
 				if !types.IsCompatible(argType, expected) {
 					diags = append(diags, Diagnostic{

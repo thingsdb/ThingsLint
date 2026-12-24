@@ -1,5 +1,1 @@
-new_procedure('new_user', || -> (User) {
-	User{};  //
-});
-
-new_type('User');  // creates the User;
+interfaces({build: true});
