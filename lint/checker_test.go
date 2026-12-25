@@ -609,6 +609,7 @@ func TestCheckAll_BinOps(t *testing.T) {
 				.a < .b;
 				.a >= .b;
 				.a > .b;
+				datetime() < timeval();
 
 				6 == "f";
 				6 != "f";
@@ -622,6 +623,8 @@ func TestCheckAll_BinOps(t *testing.T) {
 	diags := CheckAll(ifaces, sources)
 
 	want := []string{
+		"`*` not supported between `str` and `int`",
+		"`<=>` not supported between `int` and `str`",
 		"`+` not supported between `int` and `str`",
 		"`+` not supported between `list<int>` and `list<int>`",
 		"`+` not supported between `set<int>` and `set<int>`",
@@ -1890,7 +1893,6 @@ func TestCheckAll_DictAndListMethods(t *testing.T) {
 		{name: "list.copy preserves list<T> and catches invalid binop", code: `c = .numbers.copy(); c[0] + "x";`, wantCode: CodeInvalidBinOp, wantMsg: "`+` not supported between `int` and `str`"},
 		{name: "list.extend accepts list<int>", code: `.numbers.extend([5, 6, 8]);`},
 		{name: "list.map_id returns list<int>", code: `ids = .numbers.map_id(); ids[0] + 1;`},
-		{name: "list.every returns bool, adding int errors", code: `.numbers.every(|n| n > 0) + 1;`, wantCode: CodeInvalidBinOp, wantMsg: "`+` not supported between `bool` and `int`"},
 		{name: "list.extend accepts empty list", code: `.numbers.extend([]);`},
 		{name: "list.extend rejects mixed list<(int | str)> on list<int>", code: `.numbers.extend([5, 6, 'c']);`, wantCode: CodeTypeMismatch, wantMsg: "expected (list<int> | tuple<int>), got list<(int | str)>"},
 		{name: "list.extend rejects list<str> on list<int>", code: `.numbers.extend(['a', 'b']);`, wantCode: CodeTypeMismatch, wantMsg: "expected (list<int> | tuple<int>), got list<str>"},
@@ -4637,6 +4639,50 @@ interfaces({include_builtins: true, include_root: false});
 
 		if len(diags) != 0 {
 			t.Fatalf("expected no diagnostics for valid options, got %+v", diags)
+		}
+	})
+}
+
+func TestCheckAll_BlockAndClosureScoping(t *testing.T) {
+	t.Run("block variable leaks to outer scope", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+{
+	x = 4;
+};
+x;
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+
+		if len(diags) != 0 {
+			t.Fatalf("expected no diagnostics for variable defined in block, got %+v", diags)
+		}
+	})
+
+	t.Run("closure variable stays local", func(t *testing.T) {
+		ifaces := testInterfaces()
+		ifaces.Scope = "@collection:stuff"
+
+		code := `
+range(2).each(|| y = 2);
+y;
+`
+		diags := CheckAll(ifaces, []schema.Source{
+			{Name: "script.ti", Code: code},
+		})
+
+		var hasUndefinedVar bool
+		for _, d := range diags {
+			if strings.Contains(d.Message, "variable `y` is undefined") {
+				hasUndefinedVar = true
+			}
+		}
+		if !hasUndefinedVar {
+			t.Fatalf("expected undefined variable diagnostic for 'y', got %+v", diags)
 		}
 	})
 }

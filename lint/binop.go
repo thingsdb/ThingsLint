@@ -33,25 +33,33 @@ func checkBinOp(op, left, right string) (string, bool) {
 
 	switch op {
 	case "+":
-		if left == "int" && right == "int" {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+		isStrOrBytes := func(t string) bool { return t == "str" || t == "bytes" }
+
+		if isIntLike(left) && isIntLike(right) {
 			return "int", true
 		}
-		if isNum(left) && isNum(right) {
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "float", true
 		}
-		if left == "str" && right == "str" {
+		if isStrOrBytes(left) && isStrOrBytes(right) {
+			if left == "bytes" && right == "bytes" {
+				return "bytes", true
+			}
+			// In ThingsDB, ti_raw_cat creates a TI_VAL_STR whenever either side is a str/name
 			return "str", true
-		}
-		if left == "bytes" && right == "bytes" {
-			return "bytes", true
 		}
 		return "", false
 
 	case "-":
-		if left == "int" && right == "int" {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+
+		if isIntLike(left) && isIntLike(right) {
 			return "int", true
 		}
-		if isNum(left) && isNum(right) {
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "float", true
 		}
 		if isSet(left) && isSet(right) {
@@ -60,34 +68,41 @@ func checkBinOp(op, left, right string) (string, bool) {
 		return "", false
 
 	case "*":
-		if left == "int" && right == "int" {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+
+		if isIntLike(left) && isIntLike(right) {
 			return "int", true
 		}
-		if isNum(left) && isNum(right) {
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "float", true
-		}
-		if (left == "str" && right == "int") || (left == "int" && right == "str") {
-			return "str", true
 		}
 		return "", false
 
 	case "/":
-		if isNum(left) && isNum(right) {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+
+		if isIntLike(left) && isIntLike(right) {
+			return "int", true
+		}
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "float", true
 		}
 		return "", false
 
 	case "%":
-		if left == "int" && right == "int" {
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "int", true
-		}
-		if isNum(left) && isNum(right) {
-			return "float", true
 		}
 		return "", false
 
 	case "|", "&", "^":
-		if left == "int" && right == "int" {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+
+		if isIntLike(left) && isIntLike(right) {
 			return "int", true
 		}
 		if isSet(left) && isSet(right) {
@@ -99,31 +114,37 @@ func checkBinOp(op, left, right string) (string, bool) {
 		return "", false
 
 	case "<<", ">>":
-		if left == "int" && right == "int" {
+		isIntLike := func(t string) bool { return t == "int" || t == "bool" }
+
+		if isIntLike(left) && isIntLike(right) {
 			return "int", true
 		}
 		return "", false
 
-	case "<=", "<", ">=", ">":
-		if isNum(left) && isNum(right) {
+	case "<=", "<", ">=", ">", "<=>":
+		isNumOrBool := func(t string) bool { return isNum(t) || t == "bool" }
+		isStrOrBytes := func(t string) bool { return t == "str" || t == "bytes" }
+		isDateTime := func(t string) bool { return t == "datetime" || t == "timeval" }
+
+		if isNumOrBool(left) && isNumOrBool(right) {
 			return "bool", true
 		}
-		if left == "str" && right == "str" {
+		if isStrOrBytes(left) && isStrOrBytes(right) {
 			return "bool", true
 		}
-		if left == "bytes" && right == "bytes" {
+		if isDateTime(left) && isDateTime(right) {
 			return "bool", true
 		}
 		if isSet(left) && isSet(right) {
+			return "bool", true
+		}
+		if left == "uuid" && right == "uuid" {
 			return "bool", true
 		}
 		return "", false
 
 	case "==", "!=", "&&", "||":
 		return "bool", true
-
-	case "<=>":
-		return "int", true
 	}
 
 	return "any", true

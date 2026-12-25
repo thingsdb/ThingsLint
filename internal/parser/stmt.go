@@ -190,8 +190,6 @@ func (p *Parser) parseFor() {
 
 func (p *Parser) parseBlock() string {
 	p.expect(lexer.LBrace, "expected '{'")
-	p.pushScope()
-	defer p.popScope()
 
 	lastType := ""
 	for p.peek().Kind != lexer.RBrace && p.peek().Kind != lexer.EOF {

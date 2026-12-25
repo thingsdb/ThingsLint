@@ -1,1 +1,12 @@
-interfaces({build: true});
+/// This works in thingsb:
+
+{
+	x = 4;
+};
+x;  // -> this should work but ow returns with : ./test/bla.ti:6:1: variable `x` is undefined
+
+range(2).each(|| y = 2);
+
+y;  // -> this is correct: ./test/bla.ti:10:1: variable `y` is undefined
+
+
