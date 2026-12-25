@@ -60,10 +60,11 @@ type TypeInstKey struct {
 }
 
 type TypeInst struct {
-	Name string
-	Line int
-	Col  int
-	Keys []TypeInstKey
+	Name       string
+	Line       int
+	Col        int
+	Keys       []TypeInstKey
+	ReturnType string
 }
 
 type BinOp struct {

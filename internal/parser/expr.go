@@ -225,12 +225,13 @@ func (p *Parser) parseIdent() string {
 		return typ
 	}
 	if p.peek().Kind == lexer.LBrace {
-		keys := p.parseThingOrEnum()
+		keys, retype := p.parseThingOrEnum()
 		p.TypeInsts = append(p.TypeInsts, TypeInst{
-			Name: ident.Literal,
-			Line: ident.Line,
-			Col:  ident.Col,
-			Keys: keys,
+			Name:       ident.Literal,
+			Line:       ident.Line,
+			Col:        ident.Col,
+			Keys:       keys,
+			ReturnType: retype,
 		})
 		return ident.Literal
 	}
@@ -515,17 +516,20 @@ func (p *Parser) parseThingLiteral() string {
 	return "{" + strings.Join(fields, ", ") + "}"
 }
 
-func (p *Parser) parseThingOrEnum() []TypeInstKey {
+func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 	p.advance() // '{'
 	if p.peek().Kind == lexer.RBrace {
 		p.advance()
-		return nil
+		return nil, ""
 	}
 	// Enum closure E{|x| ...}
 	if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
-		p.parseClosure()
+		_, _, retType := p.parseClosureWithDefaults(nil)
+		if retType == "" {
+			retType = "any"
+		}
 		p.expect(lexer.RBrace, "expected '}'")
-		return nil
+		return nil, retType
 	}
 
 	var keys []TypeInstKey
@@ -559,7 +563,7 @@ func (p *Parser) parseThingOrEnum() []TypeInstKey {
 		}
 	}
 	p.expect(lexer.RBrace, "expected '}'")
-	return keys
+	return keys, ""
 }
 
 func (p *Parser) parseTemplate() {

@@ -370,6 +370,18 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if ifaces.Enums != nil {
 			if en, ok := ifaces.Enums[inst.Name]; ok {
 				if len(inst.Keys) == 0 {
+					if inst.ReturnType != "" {
+						if inst.ReturnType != "any" && inst.ReturnType != "str" {
+							diags = append(diags, Diagnostic{
+								Code:    CodeTypeMismatch,
+								Source:  src.Name,
+								Line:    inst.Line,
+								Col:     inst.Col,
+								Message: fmt.Sprintf("enum '%s' dynamic lookup closure must return str, got %s", inst.Name, inst.ReturnType),
+							})
+						}
+						continue
+					}
 					diags = append(diags, Diagnostic{
 						Code:    CodeEmptyEnum,
 						Source:  src.Name,

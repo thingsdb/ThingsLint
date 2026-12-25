@@ -727,6 +727,10 @@ func checkSetEnum(srcName string, call parser.Call) []Diagnostic {
 		if typ == "" || typ == "any" {
 			return diags
 		}
+		// Methods (closures) are allowed on enums alongside value members.
+		if typ == "closure" || strings.HasPrefix(typ, "closure(") {
+			continue
+		}
 		if firstType == "" {
 			firstName, firstType = fieldName, typ
 			continue

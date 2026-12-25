@@ -1,9 +1,11 @@
-set_type('Root', {
-    x: 'pint?',
-	y: 'int',
+set_type('Country', {
+    iso_code: 'str',
+    name: 'str',
+}, HID);
+
+set_enum('Countries', {
+    BE: Country{iso_code: 'BE', name: 'Belgium'},
+    CA: Country{iso_code: 'CA', name: 'Canada'},
 });
-Root{}.y = 5;   // -> ok
-Root{}.x = 5;   // -> ok, but we get: ./test/bla.ti:4:8: cannot assign int to property 'x' (expected pint?) on type 'Root'
 
-
-
+// ./test/bla.ti:6:1: 'set_enum' argument 2 (members): expected thing<(int | float | str | bytes | thing | typed | closure)>, got {BE: Country, CA: Country} [type-mismatch]

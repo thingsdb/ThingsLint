@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thingsdb/ThingsLint/internal/lexer"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -4773,6 +4774,228 @@ func TestNormalizeSetTypeField(t *testing.T) {
 			if got != tc.want {
 				t.Fatalf("normalizeSetTypeField(%q) = %q, want %q", tc.in, got, tc.want)
 			}
+		})
+	}
+}
+
+func TestParseSetEnumMembers(t *testing.T) {
+	tests := []struct {
+		name        string
+		src         string
+		wantType    string
+		wantDefault string
+		wantMembers []string
+		wantMethods []string
+	}{
+		{
+			name:        "string enum with method",
+			src:         `{ NL: '+31 123', WA: '+31 456', as_str: |this| -> (str) this.value() }`,
+			wantType:    "str",
+			wantDefault: "NL",
+			wantMembers: []string{"NL", "WA"},
+			wantMethods: []string{"as_str"},
+		},
+		{
+			name:        "method before first member does not set type or default",
+			src:         `{ as_str: || 'hi', FIRST: 1, SECOND: 2 }`,
+			wantType:    "int",
+			wantDefault: "FIRST",
+			wantMembers: []string{"FIRST", "SECOND"},
+			wantMethods: []string{"as_str"},
+		},
+		{
+			name:        "float enum",
+			src:         `{ LOW: 0.5, HIGH: 1.5 }`,
+			wantType:    "float",
+			wantDefault: "LOW",
+			wantMembers: []string{"LOW", "HIGH"},
+		},
+		{
+			name:        "thing enum with nested fields and method",
+			src:         `{ A: { x: 1, y: 2 }, B: { x: 3, y: 4 }, sum: |this| this.value().x + this.value().y }`,
+			wantType:    "thing",
+			wantDefault: "A",
+			wantMembers: []string{"A", "B"},
+			wantMethods: []string{"sum"},
+		},
+		{
+			name:        "empty enum has no members",
+			src:         `{}`,
+			wantType:    "",
+			wantDefault: "",
+		},
+		{
+			name:        "methods only enum has no members",
+			src:         `{ foo: |this| this.name(), bar: || 42 }`,
+			wantType:    "",
+			wantDefault: "",
+			wantMethods: []string{"foo", "bar"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			toks, err := lexer.Tokenize(tc.src)
+			if err != nil {
+				t.Fatalf("lexer.Tokenize(%q) failed: %v", tc.src, err)
+			}
+			braceIdx := 0
+			for i, tok := range toks {
+				if tok.Kind == lexer.LBrace {
+					braceIdx = i
+					break
+				}
+			}
+
+			ed := &schema.EnumDef{
+				Kind:    "enum",
+				Name:    "TestEnum",
+				Members: make(map[string]any),
+				Methods: make(map[string]*schema.Callable),
+			}
+			parseSetEnumMembers(toks, braceIdx, ed)
+
+			if ed.Type != tc.wantType {
+				t.Errorf("Type = %q, want %q", ed.Type, tc.wantType)
+			}
+			if ed.Default != tc.wantDefault {
+				t.Errorf("Default = %q, want %q", ed.Default, tc.wantDefault)
+			}
+			if len(ed.Members) != len(tc.wantMembers) {
+				t.Errorf("len(Members) = %d (%v), want %d (%v)", len(ed.Members), ed.Members, len(tc.wantMembers), tc.wantMembers)
+			}
+			for _, m := range tc.wantMembers {
+				if _, ok := ed.Members[m]; !ok {
+					t.Errorf("missing expected member %q in %v", m, ed.Members)
+				}
+			}
+			if len(ed.Methods) != len(tc.wantMethods) {
+				t.Errorf("len(Methods) = %d (%v), want %d (%v)", len(ed.Methods), ed.Methods, len(tc.wantMethods), tc.wantMethods)
+			}
+			for _, fn := range tc.wantMethods {
+				if _, ok := ed.Methods[fn]; !ok {
+					t.Errorf("missing expected method %q in %v", fn, ed.Methods)
+				}
+			}
+		})
+	}
+}
+
+func TestEnumDynamicLookup(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "dynamic lookup with str var",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+    WA: '+31 87654321',
+});
+k = 'NL';
+Number{||k};
+`,
+			wantCode: "",
+		},
+		{
+			name: "dynamic lookup with str literal",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+Number{||'NL'};
+`,
+			wantCode: "",
+		},
+		{
+			name: "dynamic lookup with any var",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+f = |x| {
+    Number{||x};
+};
+`,
+			wantCode: "",
+		},
+		{
+			name: "dynamic lookup returning int fails",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+Number{||123};
+`,
+			wantCode: CodeTypeMismatch,
+		},
+		{
+			name: "dynamic lookup returning int var fails",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+k = 42;
+Number{||k};
+`,
+			wantCode: CodeTypeMismatch,
+		},
+		{
+			name: "empty enum braces still fails",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+Number{};
+`,
+			wantCode: CodeEmptyEnum,
+		},
+		{
+			name: "static valid member still passes",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+Number{NL};
+`,
+			wantCode: "",
+		},
+		{
+			name: "static unknown member still fails",
+			code: `
+set_enum('Number', {
+    NL: '+31 12345678',
+});
+Number{BAD};
+`,
+			wantCode: CodeUnknownEnumMember,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Scope = "@collection:test"
+
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic code %q, got %+v", tc.wantCode, diags)
 		})
 	}
 }

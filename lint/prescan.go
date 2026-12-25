@@ -130,6 +130,30 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 					Methods: make(map[string]*schema.Callable),
 				}
 			}
+		case "set_enum":
+			if ifaces.Enums == nil {
+				ifaces.Enums = make(map[string]*schema.EnumDef)
+			}
+			ed, exists := ifaces.Enums[name]
+			if !exists {
+				ed = &schema.EnumDef{
+					Kind:    "enum",
+					Name:    name,
+					Members: make(map[string]any),
+					Methods: make(map[string]*schema.Callable),
+				}
+				ifaces.Enums[name] = ed
+			}
+			if ed.Members == nil {
+				ed.Members = make(map[string]any)
+			}
+			if ed.Methods == nil {
+				ed.Methods = make(map[string]*schema.Callable)
+			}
+			// Expect: set_enum ( 'Name' , { MEMBER: value, method: |this| ... } )
+			if i+4 < len(toks) && toks[i+3].Kind == lexer.Comma && toks[i+4].Kind == lexer.LBrace {
+				parseSetEnumMembers(toks, i+4, ed)
+			}
 		case "set_type":
 			if ifaces.Types == nil {
 				ifaces.Types = make(map[string]*schema.TypeDef)
@@ -153,18 +177,6 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 			}
 		case "del_type":
 			deletedTypes = append(deletedTypes, name)
-		case "new_enum":
-			if ifaces.Enums == nil {
-				ifaces.Enums = make(map[string]*schema.EnumDef)
-			}
-			if _, exists := ifaces.Enums[name]; !exists {
-				ifaces.Enums[name] = &schema.EnumDef{
-					Kind:    "enum",
-					Name:    name,
-					Members: make(map[string]any),
-					Methods: make(map[string]*schema.Callable),
-				}
-			}
 		case "new_procedure":
 			if ifaces.Procedures == nil {
 				ifaces.Procedures = make(map[string]*schema.Callable)
@@ -354,4 +366,72 @@ func splitTopLevelColon(s string) (string, string, bool) {
 		}
 	}
 	return "", "", false
+}
+
+func parseSetEnumMembers(toks []lexer.Token, braceIdx int, ed *schema.EnumDef) {
+	depth := 0
+	for i := braceIdx; i < len(toks); i++ {
+		switch toks[i].Kind {
+		case lexer.LBrace, lexer.LParen, lexer.LBracket:
+			depth++
+			continue
+		case lexer.RBrace:
+			depth--
+			if depth == 0 {
+				return
+			}
+			continue
+		case lexer.RParen, lexer.RBracket:
+			if depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if depth != 1 {
+			continue
+		}
+		// Match: <ident|string> : <expr>
+		if (toks[i].Kind == lexer.Ident || toks[i].Kind == lexer.String) &&
+			i+2 < len(toks) && toks[i+1].Kind == lexer.Colon {
+			key := toks[i].Literal
+			if toks[i].Kind == lexer.String {
+				key = unquoteStringLiteral(key)
+			}
+			valTok := toks[i+2]
+			if key == "" {
+				continue
+			}
+
+			// Closures (`|...|` or `||`) are enum methods, not value members.
+			if valTok.Kind == lexer.Pipe || valTok.Kind == lexer.Or {
+				ed.Methods[key] = &schema.Callable{Name: key}
+				i += 2
+				continue
+			}
+
+			// First non-method member determines the enum's Type and Default.
+			memberType := inferEnumLiteralType(valTok)
+			if ed.Type == "" {
+				ed.Type = memberType
+				ed.Default = key
+			}
+			ed.Members[key] = valTok.Literal
+			i++
+		}
+	}
+}
+
+func inferEnumLiteralType(tok lexer.Token) string {
+	switch tok.Kind {
+	case lexer.String:
+		return "str"
+	case lexer.Int:
+		return "int"
+	case lexer.Float:
+		return "float"
+	case lexer.LBrace:
+		return "thing"
+	default:
+		return "any"
+	}
 }
