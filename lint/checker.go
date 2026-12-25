@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -325,19 +326,16 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 	for _, inst := range p.TypeInsts {
 		// Wrap-only types cannot be instantiated directly.
-		if ifaces.WPOTypes != nil {
-			if _, isWPO := ifaces.WPOTypes[inst.Name]; isWPO {
-				diags = append(diags, Diagnostic{
-					Code:    CodeWPOInstantiate,
-					Source:  src.Name,
-					Line:    inst.Line,
-					Col:     inst.Col,
-					Message: fmt.Sprintf("cannot instantiate wrap-only type '%s' directly (use .wrap('%s') instead)", inst.Name, inst.Name),
-				})
-				continue
-			}
+		if slices.Contains(ifaces.WPONames, inst.Name) {
+			diags = append(diags, Diagnostic{
+				Code:    CodeWPOInstantiate,
+				Source:  src.Name,
+				Line:    inst.Line,
+				Col:     inst.Col,
+				Message: fmt.Sprintf("cannot instantiate wrap-only type '%s' directly (use .wrap('%s') instead)", inst.Name, inst.Name),
+			})
+			continue
 		}
-
 		// Regular type: validate field names against typ.Fields.
 		if ifaces.Types != nil {
 			if typ, ok := ifaces.Types[inst.Name]; ok {

@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
@@ -215,10 +216,8 @@ func lookupTypeDef(ifaces *schema.Interfaces, name string) *schema.TypeDef {
 			return typ
 		}
 	}
-	if ifaces.WPOTypes != nil {
-		if typ, ok := ifaces.WPOTypes[name]; ok {
-			return typ
-		}
+	if slices.Contains(ifaces.WPONames, name) {
+		return &schema.TypeDef{Name: name, Kind: "wpo_type"}
 	}
 	return nil
 }

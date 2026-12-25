@@ -23,7 +23,7 @@ const interfacesQuery = `interfaces({
 	include_builtins: true,
 	include_root: true,
 	include_types: true,
-	include_wpo_types: true,
+	include_wpo_names: true,
 	include_enums: true,
 	include_procedures: true,
 	include_modules: true,

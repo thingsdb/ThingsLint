@@ -123,11 +123,7 @@ func TestCheckAll_ProcedureReturnMismatch(t *testing.T) {
 
 func TestCheckAll_WPOInstantiation(t *testing.T) {
 	ifaces := testInterfaces()
-	ifaces.WPOTypes = map[string]*schema.TypeDef{
-		"UserPublic": {
-			Fields: map[string]string{"name": "str"},
-		},
-	}
+	ifaces.WPONames = []string{"UserPublic"}
 	sources := []schema.Source{
 		{
 			Name:   "query.ti",
@@ -188,11 +184,7 @@ func TestCheckAll_TypeAndEnumLiteralValidation(t *testing.T) {
 
 func TestCheckAll_WrapTarget(t *testing.T) {
 	ifaces := testInterfaces()
-	ifaces.WPOTypes = map[string]*schema.TypeDef{
-		"UserPublic": {
-			Fields: map[string]string{"name": "str"},
-		},
-	}
+	ifaces.WPONames = []string{"UserPublic"}
 
 	sources := []schema.Source{
 		{
@@ -1040,9 +1032,7 @@ func TestCheckAll_UnknownTypeInst(t *testing.T) {
 			Fields: map[string]string{"name": "str"},
 		},
 	}
-	ifaces.WPOTypes = map[string]*schema.TypeDef{
-		"UserView": {Fields: map[string]string{"name": "str"}},
-	}
+	ifaces.WPONames = []string{"UserView"}
 	ifaces.Enums = map[string]*schema.EnumDef{
 		"Color": {Members: map[string]any{"Red": 1}},
 	}
@@ -1142,9 +1132,7 @@ func TestCheckAll_TypeAndEnumCalls(t *testing.T) {
 	ifaces.Types = map[string]*schema.TypeDef{
 		"User": {Fields: map[string]string{"name": "str"}},
 	}
-	ifaces.WPOTypes = map[string]*schema.TypeDef{
-		"UserView": {Fields: map[string]string{"name": "str"}},
-	}
+	ifaces.WPONames = []string{"UserView"}
 	ifaces.Enums = map[string]*schema.EnumDef{
 		"Role": {Members: map[string]any{"Admin": 1}},
 	}

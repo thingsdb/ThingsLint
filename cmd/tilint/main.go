@@ -119,7 +119,7 @@ func main() {
 
 	fmt.Printf("loaded ThingsDB %s (scope: %s)\n", ifaces.Version, ifaces.Scope)
 	fmt.Printf("  types:      %d\n", len(ifaces.Types))
-	fmt.Printf("  wpo_types:  %d\n", len(ifaces.WPOTypes))
+	fmt.Printf("  wpo_names:  %d\n", len(ifaces.WPONames))
 	fmt.Printf("  enums:      %d\n", len(ifaces.Enums))
 	fmt.Printf("  procedures: %d\n", len(ifaces.Procedures))
 	if ifaces.Builtins != nil {

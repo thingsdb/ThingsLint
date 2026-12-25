@@ -5,7 +5,7 @@ type Interfaces struct {
 	Scope      string                `msgpack:"scope"`
 	Root       *Root                 `msgpack:"root,omitempty"`
 	Types      map[string]*TypeDef   `msgpack:"types,omitempty"`
-	WPOTypes   map[string]*TypeDef   `msgpack:"wpo_types,omitempty"`
+	WPONames   []string              `msgpack:"wpo_names,omitempty"`
 	Enums      map[string]*EnumDef   `msgpack:"enums,omitempty"`
 	Procedures map[string]*Callable  `msgpack:"procedures,omitempty"`
 	Modules    map[string]*ModuleDef `msgpack:"modules,omitempty" json:"modules,omitempty"`

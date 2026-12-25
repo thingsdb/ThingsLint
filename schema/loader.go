@@ -3,6 +3,7 @@ package schema
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/vmihailenco/msgpack/v5"
 )
@@ -52,11 +53,10 @@ func Merge(dst, src *Interfaces) {
 		}
 		dst.Types[k] = v
 	}
-	for k, v := range src.WPOTypes {
-		if dst.WPOTypes == nil {
-			dst.WPOTypes = map[string]*TypeDef{}
+	for _, name := range src.WPONames {
+		if !slices.Contains(dst.WPONames, name) {
+			dst.WPONames = append(dst.WPONames, name)
 		}
-		dst.WPOTypes[k] = v
 	}
 	for k, v := range src.Enums {
 		if dst.Enums == nil {
