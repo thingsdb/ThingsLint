@@ -13,16 +13,16 @@ import (
 
 func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
 	switch call.Name {
-	case "task":
-		return checkTaskCall(srcName, call)
-	case "fut":
-		return checkFutCall(srcName, call)
 	case "datetime", "timeval":
 		return checkDateTimeCall(srcName, call)
+	case "enum":
+		return checkEnum(srcName, call)
 	case "export":
 		if opts := lookupParamOptions(ifaces, call, 0); opts != nil {
 			return checkOptionsMap(srcName, call, 0, "option", opts)
 		}
+	case "fut":
+		return checkFutCall(srcName, call)
 	case "import", "json_dump":
 		if opts := lookupParamOptions(ifaces, call, 1); opts != nil {
 			return checkOptionsMap(srcName, call, 1, "option", opts)
@@ -41,12 +41,14 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkRenameEnum(srcName, call)
 	case "rename_type":
 		return checkRenameType(srcName, call)
+	case "run":
+		return checkRun(srcName, call)
 	case "set_enum":
 		return checkSetEnum(srcName, call)
 	case "set_type":
 		return checkSetType(srcName, call)
-	case "run":
-		return checkRun(srcName, call)
+	case "task":
+		return checkTaskCall(srcName, call)
 	}
 	return nil
 }
@@ -516,6 +518,26 @@ func checkNew(srcName string, call parser.Call) []Diagnostic {
 			Line:    call.Line,
 			Col:     call.Col,
 			Message: fmt.Sprintf("avoid 'new(%q, ...)' with a string literal; use '%s' instead", typeName, suggestion),
+		},
+	}
+}
+
+func checkEnum(srcName string, call parser.Call) []Diagnostic {
+	if len(call.Args) < 2 || call.Args[0].Literal == "" {
+		return nil
+	}
+	enumName := call.Args[0].Literal
+	suggestion := enumName + "()"
+	if len(call.Args) == 2 {
+		suggestion = enumName + "(...)"
+	}
+	return []Diagnostic{
+		{
+			Code:    CodePreferDirectSyntax,
+			Source:  srcName,
+			Line:    call.Line,
+			Col:     call.Col,
+			Message: fmt.Sprintf("avoid 'enum(%q, ...)' with a string literal; use '%s' instead", enumName, suggestion),
 		},
 	}
 }
