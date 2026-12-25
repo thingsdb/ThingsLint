@@ -194,9 +194,6 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 		delete(ifaces.Types, name)
 	}
 }
-
-// parseSetTypeFields extracts top-level key: 'type' pairs from a `{ ... }`
-// token block starting at braceIdx.
 func parseSetTypeFields(toks []lexer.Token, braceIdx int, fields map[string]string) {
 	depth := 0
 	for i := braceIdx; i < len(toks); i++ {
@@ -221,11 +218,140 @@ func parseSetTypeFields(toks []lexer.Token, braceIdx int, fields map[string]stri
 			if toks[i].Kind == lexer.String {
 				key = unquoteStringLiteral(key)
 			}
-			val := unquoteStringLiteral(toks[i+2].Literal)
+			val := normalizeSetTypeField(unquoteStringLiteral(toks[i+2].Literal))
 			if key != "" && val != "" {
 				fields[key] = val
 			}
 			i += 2
 		}
 	}
+}
+
+func normalizeSetTypeField(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+
+	// 1. Strip prefix flags: & + - ^ * ? !
+	s = strings.TrimLeft(s, "&+-^*?!")
+	if s == "" {
+		return ""
+	}
+
+	// 2. Trailing '?' makes the whole type optional (T | nil)
+	optional := false
+	if strings.HasSuffix(s, "?") {
+		optional = true
+		s = strings.TrimSpace(s[:len(s)-1])
+		if s == "" {
+			return ""
+		}
+	}
+
+	base := normalizeSetTypeBase(s)
+	if base == "" {
+		return ""
+	}
+
+	if optional {
+		if base == "any" || base == "nil" {
+			return base
+		}
+		return "(" + base + " | nil)"
+	}
+	return base
+}
+
+func normalizeSetTypeBase(s string) string {
+	// Regex pattern: /pattern/
+	if len(s) >= 2 && s[0] == '/' && strings.LastIndexByte(s, '/') > 0 {
+		return "str"
+	}
+
+	// List: [] or [T]
+	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		inner := strings.TrimSpace(s[1 : len(s)-1])
+		if inner == "" {
+			return "list"
+		}
+		return "list<" + normalizeSetTypeField(inner) + ">"
+	}
+
+	// Set: {} or {T}
+	if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+		inner := strings.TrimSpace(s[1 : len(s)-1])
+		if inner == "" {
+			return "set"
+		}
+		return "set<" + normalizeSetTypeField(inner) + ">"
+	}
+
+	// Split off <...> or {...} suffix (e.g. dict<K:V>, thing<T>, str<..>, E{M})
+	name := s
+	generic := ""
+	if idx := strings.IndexByte(s, '<'); idx >= 0 && strings.HasSuffix(s, ">") {
+		name = strings.TrimSpace(s[:idx])
+		generic = strings.TrimSpace(s[idx+1 : len(s)-1])
+	} else if idx := strings.IndexByte(s, '{'); idx >= 0 && strings.HasSuffix(s, "}") {
+		// Custom enum default/member syntax: E{M} -> E
+		name = strings.TrimSpace(s[:idx])
+	}
+
+	switch name {
+	case "#":
+		return "int"
+	case "int", "uint", "pint", "nint":
+		return "int"
+	case "float":
+		return "float"
+	case "bool":
+		return "bool"
+	case "str", "utf8", "email", "tel", "url":
+		return "str"
+	case "bytes":
+		return "bytes"
+	case "raw":
+		return "(str | bytes)"
+	case "number":
+		return "(int | float)"
+	case "thing":
+		if generic != "" {
+			return "thing<" + normalizeSetTypeField(generic) + ">"
+		}
+		return "(thing | typed)"
+	case "dict":
+		if generic != "" {
+			if k, v, ok := splitTopLevelColon(generic); ok {
+				return "dict<" + normalizeSetTypeField(k) + ":" + normalizeSetTypeField(v) + ">"
+			}
+		}
+		return "dict"
+	case "any", "closure", "datetime", "enum", "error",
+		"regex", "room", "task", "template", "timeval", "uuid", "nil":
+		return name
+	default:
+		// Custom type or custom enum name
+		return name
+	}
+}
+
+// splitTopLevelColon splits "K:V" at the first ':' outside <>, [], {}.
+func splitTopLevelColon(s string) (string, string, bool) {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '<', '[', '{':
+			depth++
+		case '>', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case ':':
+			if depth == 0 {
+				return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+1:]), true
+			}
+		}
+	}
+	return "", "", false
 }

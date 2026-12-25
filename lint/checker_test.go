@@ -4686,3 +4686,93 @@ y;
 		}
 	})
 }
+
+func TestNormalizeSetTypeField(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		// Empty / whitespace
+		{name: "empty", in: "", want: ""},
+		{name: "whitespace only", in: "   ", want: ""},
+		{name: "flags only", in: "&+-^*?!", want: ""},
+
+		// Numeric & bool
+		{name: "id / hash", in: "#", want: "int"},
+		{name: "int", in: "int", want: "int"},
+		{name: "int range", in: "int<0:10>", want: "int"},
+		{name: "uint", in: "uint", want: "int"},
+		{name: "pint", in: "pint", want: "int"},
+		{name: "nint", in: "nint", want: "int"},
+		{name: "float", in: "float", want: "float"},
+		{name: "float range", in: "float<0.0:1.0>", want: "float"},
+		{name: "number", in: "number", want: "(int | float)"},
+		{name: "bool", in: "bool", want: "bool"},
+		{name: "bool constraint", in: "bool<true>", want: "bool"},
+
+		// Strings & bytes
+		{name: "str", in: "str", want: "str"},
+		{name: "str range", in: "str<1:50>", want: "str"},
+		{name: "utf8", in: "utf8", want: "str"},
+		{name: "utf8 range", in: "utf8<0:10>", want: "str"},
+		{name: "email", in: "email", want: "str"},
+		{name: "email constraint", in: "email<..>", want: "str"},
+		{name: "tel", in: "tel", want: "str"},
+		{name: "tel constraint", in: "tel<..>", want: "str"},
+		{name: "url", in: "url", want: "str"},
+		{name: "url constraint", in: "url<..>", want: "str"},
+		{name: "regex pattern", in: "/^[a-z]+$/", want: "str"},
+		{name: "bytes", in: "bytes", want: "bytes"},
+		{name: "raw", in: "raw", want: "(str | bytes)"},
+
+		// Built-in types
+		{name: "any", in: "any", want: "any"},
+		{name: "closure", in: "closure", want: "closure"},
+		{name: "datetime", in: "datetime", want: "datetime"},
+		{name: "enum", in: "enum", want: "enum"},
+		{name: "error", in: "error", want: "error"},
+		{name: "regex", in: "regex", want: "regex"},
+		{name: "room", in: "room", want: "room"},
+		{name: "task", in: "task", want: "task"},
+		{name: "template", in: "template", want: "template"},
+		{name: "timeval", in: "timeval", want: "timeval"},
+		{name: "uuid", in: "uuid", want: "uuid"},
+		{name: "nil", in: "nil", want: "nil"},
+
+		// Thing, custom types, enums
+		{name: "plain thing", in: "thing", want: "(thing | typed)"},
+		{name: "typed thing", in: "thing<MyType>", want: "thing<MyType>"},
+		{name: "custom type", in: "MyType", want: "MyType"},
+		{name: "custom enum with member", in: "Status{OK}", want: "Status"},
+
+		// Containers
+		{name: "empty list", in: "[]", want: "list"},
+		{name: "list of pint", in: "[pint]", want: "list<int>"},
+		{name: "list of optional pint", in: "[pint?]", want: "list<(int | nil)>"},
+		{name: "empty set", in: "{}", want: "set"},
+		{name: "set of utf8 range", in: "{utf8<0:10>}", want: "set<str>"},
+		{name: "plain dict", in: "dict", want: "dict"},
+		{name: "typed dict", in: "dict<str:pint>", want: "dict<str:int>"},
+		{name: "nested dict with optional list", in: "dict<str:[pint?]?>", want: "dict<str:(list<(int | nil)> | nil)>"},
+
+		// Prefix flags & optionality
+		{name: "prefix flags stripped", in: "&^MyType", want: "MyType"},
+		{name: "all prefix flags stripped", in: "&+-^*?!pint", want: "int"},
+		{name: "optional pint", in: "pint?", want: "(int | nil)"},
+		{name: "optional any stays any", in: "any?", want: "any"},
+		{name: "optional nil stays nil", in: "nil?", want: "nil"},
+		{name: "optional regex pattern", in: "/^[a-z]+$/?", want: "(str | nil)"},
+		{name: "optional list of optional pint", in: "[pint?]?", want: "(list<(int | nil)> | nil)"},
+		{name: "flags and optional combined", in: "&^Status{OK}?", want: "(Status | nil)"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := normalizeSetTypeField(tc.in)
+			if got != tc.want {
+				t.Fatalf("normalizeSetTypeField(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}

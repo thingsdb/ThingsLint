@@ -1,12 +1,9 @@
-/// This works in thingsb:
+set_type('Root', {
+    x: 'pint?',
+	y: 'int',
+});
+Root{}.y = 5;   // -> ok
+Root{}.x = 5;   // -> ok, but we get: ./test/bla.ti:4:8: cannot assign int to property 'x' (expected pint?) on type 'Root'
 
-{
-	x = 4;
-};
-x;  // -> this should work but ow returns with : ./test/bla.ti:6:1: variable `x` is undefined
-
-range(2).each(|| y = 2);
-
-y;  // -> this is correct: ./test/bla.ti:10:1: variable `y` is undefined
 
 
