@@ -1,4 +1,4 @@
-package types
+package parser
 
 import (
 	"fmt"
@@ -454,4 +454,3 @@ func (p *parserTp) parseName() (string, error) {
 	}
 	return p.src[start:p.pos], nil
 }
-

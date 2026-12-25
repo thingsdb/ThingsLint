@@ -1,11 +1,11 @@
-set_type('Country', {
-    iso_code: 'str',
-    name: 'str',
-}, HID);
+pattern = "test";
+regex(pattern, "a" || "");  // <- still returns as bool?  /test/bla.ti:2:1: 'regex' argument 2 (flags): expected str, got bool
 
-set_enum('Countries', {
-    BE: Country{iso_code: 'BE', name: 'Belgium'},
-    CA: Country{iso_code: 'CA', name: 'Canada'},
-});
 
-// ./test/bla.ti:6:1: 'set_enum' argument 2 (members): expected thing<(int | float | str | bytes | thing | typed | closure)>, got {BE: Country, CA: Country} [type-mismatch]
+// room = room();
+// room.emit(0);  // <- this is NOT allowed,
+// room.emit("ok"); //  <- this is allowed.
+// room.emit(0, "event"); // <- this is allowed, but i want an info it is not recoomended
+// room.emit(0, "event");  // <- this is allowed, but i want an info it is not recoomended
+// room.emit(0, 0, "event"); //  <- this is allowed, but i want an info it is not recoomended
+// room.emit(0, 0, 0, "event"); // <- this is NOT allowed, but i want an info it is not recoomended

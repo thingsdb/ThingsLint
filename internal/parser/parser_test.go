@@ -6,7 +6,7 @@ import (
 
 func TestParseCallArgTypes(t *testing.T) {
 	src := `f('hi', 42, -5, +3.14, true, nil, x);`
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestParseCallArgTypes(t *testing.T) {
 
 func TestParseMissingSemicolon(t *testing.T) {
 	src := "a = 1\nb = 2;"
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected lexer error: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestParseScopedVariables(t *testing.T) {
 		};
 		has_var(x);
 	`
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestParseMethodReceiver(t *testing.T) {
 		s.upper();
 		[1, 2].push(3);
 	`
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestParseBinaryOperatorTypes(t *testing.T) {
 		has_var(1 <=> 2);
 		has_var(1 < 2 ? 'yes' : 'no');
 	`
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestParseClosureReturnHint(t *testing.T) {
 			'ok';
 		};
 	`
-	p, err := Parse(src)
+	p, err := ParseWithTypes(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -453,7 +453,7 @@ func TestParse_ThingLiteralsAndShorthand(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Parse(tc.code)
+			p, err := ParseWithTypes(tc.code, nil)
 			if err != nil {
 				t.Fatalf("unexpected lexer error: %v", err)
 			}

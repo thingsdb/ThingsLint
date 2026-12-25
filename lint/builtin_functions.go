@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/types"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -299,7 +298,7 @@ func checkModEnum(srcName string, call parser.Call) []Diagnostic {
 				Col:     call.Col,
 				Message: fmt.Sprintf("'mod_enum' action 'ren' expects 4 arguments (enum, 'ren', name, to), got %d", len(call.Args)),
 			})
-		} else if call.Args[3].Type != "" && !types.IsCompatible(call.Args[3].Type, "str") {
+		} else if call.Args[3].Type != "" && !parser.IsCompatible(call.Args[3].Type, "str") {
 			diags = append(diags, Diagnostic{
 				Code:    CodeTypeMismatch,
 				Source:  srcName,
@@ -348,7 +347,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 	}
 
 	expectType := func(idx int, name, want string) {
-		if got := call.Args[idx].Type; got != "" && !types.IsCompatible(got, want) {
+		if got := call.Args[idx].Type; got != "" && !parser.IsCompatible(got, want) {
 			diags = append(diags, Diagnostic{
 				Code:    CodeTypeMismatch,
 				Source:  srcName,
@@ -710,7 +709,7 @@ func checkSetEnum(srcName string, call parser.Call) []Diagnostic {
 		})
 	}
 
-	fields, ok := types.ParseInlineThingFields(call.Args[1].Type)
+	fields, ok := parser.ParseInlineThingFields(call.Args[1].Type)
 	if !ok {
 		return diags
 	}
@@ -735,7 +734,7 @@ func checkSetEnum(srcName string, call parser.Call) []Diagnostic {
 			firstName, firstType = fieldName, typ
 			continue
 		}
-		if !types.IsCompatible(typ, firstType) && !types.IsCompatible(firstType, typ) {
+		if !parser.IsCompatible(typ, firstType) && !parser.IsCompatible(firstType, typ) {
 			diags = append(diags, Diagnostic{
 				Code:   CodeTypeMismatch,
 				Source: srcName,

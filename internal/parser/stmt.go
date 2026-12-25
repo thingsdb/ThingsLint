@@ -183,6 +183,13 @@ func (p *Parser) parseFor() {
 		if len(vars) >= 2 {
 			p.setVar(vars[1], second)
 		}
+		for _, v := range vars[min(2, len(vars)):] {
+			p.setVar(v, "any")
+		}
+	} else {
+		for _, v := range vars {
+			p.setVar(v, "any")
+		}
 	}
 	p.parseBlock()
 	p.popScope()

@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/types"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -37,7 +36,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 			}
 		}
 		if len(call.Args) >= 1 && call.Args[0].ClosureArity == 2 {
-			if call.Args[0].ClosureReturn != "" && !types.IsCompatible(call.Args[0].ClosureReturn, "int") {
+			if call.Args[0].ClosureReturn != "" && !parser.IsCompatible(call.Args[0].ClosureReturn, "int") {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  srcName,
@@ -80,7 +79,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 						Message: "'emit' with 'deep' and 'flags' arguments requires an event name",
 					}}
 				}
-				if third := call.Args[2].Type; third != "" && !types.IsCompatible(third, "str") {
+				if third := call.Args[2].Type; third != "" && !parser.IsCompatible(third, "str") {
 					return []Diagnostic{{
 						Code:    CodeTypeMismatch,
 						Source:  srcName,
@@ -89,7 +88,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 						Message: fmt.Sprintf("'emit' argument 3 (event): expected str, got %s", third),
 					}}
 				}
-			} else if second != "" && !types.IsCompatible(second, "str") {
+			} else if second != "" && !parser.IsCompatible(second, "str") {
 				return []Diagnostic{{
 					Code:    CodeTypeMismatch,
 					Source:  srcName,
@@ -112,7 +111,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 		var diags []Diagnostic
 		// Rule 1: replacement closure must return str
 		if call.Args[1].ClosureArity > 0 || call.Args[1].Type == "closure" || strings.HasPrefix(call.Args[1].Type, "closure(") {
-			if ret := call.Args[1].ClosureReturn; ret != "" && !types.IsCompatible(ret, "str") {
+			if ret := call.Args[1].ClosureReturn; ret != "" && !parser.IsCompatible(ret, "str") {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  srcName,

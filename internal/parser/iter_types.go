@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -8,12 +9,26 @@ import (
 // - list<T>        -> (T, int)
 // - set<T>         -> (T, int)          // T is thing, a custom type, or (thing | typed)
 // - dict<K:V>      -> (K, V)            // K defaults to any (mixed); V defaults to any
+// - {k: V, ...}    -> (str, V)          // field name, union of field value types
 // - thing / typed  -> (str, any)        // field name, field value
 func IterTypes(iterType string) (first, second string, ok bool) {
 	iterType = strings.TrimSpace(iterType)
 	// Unwrap outer parentheses, e.g. "(list<str>)" -> "list<str>"
 	for strings.HasPrefix(iterType, "(") && strings.HasSuffix(iterType, ")") {
 		iterType = strings.TrimSpace(iterType[1 : len(iterType)-1])
+	}
+
+	// Inline thing literal, e.g. "{a: 1, b: 2}" -> (str, int)
+	if fields, ok := ParseInlineThingFields(iterType); ok {
+		if len(fields) == 0 {
+			return "str", "any", true
+		}
+		vals := make([]string, 0, len(fields))
+		for _, v := range fields {
+			vals = append(vals, v)
+		}
+		slices.Sort(vals) // deterministic order across map iterations
+		return "str", joinUnion(vals), true
 	}
 
 	base, args := SplitGeneric(iterType)

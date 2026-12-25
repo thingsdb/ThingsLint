@@ -253,90 +253,55 @@ func closureReturnType(sig string) string {
 	ret = strings.TrimSuffix(ret, ")")
 	return strings.TrimSpace(ret)
 }
-
 func inferBinaryType(op lexer.Kind, lhs, rhs string) string {
-	isSet := func(t string) bool {
-		base, _ := SplitGeneric(t)
-		return base == "set"
-	}
-	isNum := func(t string) bool {
-		return t == "int" || t == "float"
-	}
-
+	var opStr string
 	switch op {
-	case lexer.Eq, lexer.NotEq, lexer.LtEq, lexer.GtEq, lexer.Lt, lexer.Gt,
-		lexer.And, lexer.Or:
-		return "bool"
+	case lexer.Eq:
+		opStr = "=="
+	case lexer.NotEq:
+		opStr = "!="
+	case lexer.LtEq:
+		opStr = "<="
+	case lexer.GtEq:
+		opStr = ">="
+	case lexer.Lt:
+		opStr = "<"
+	case lexer.Gt:
+		opStr = ">"
 	case lexer.Spaceship:
-		return "int"
-	case lexer.Shl, lexer.Shr:
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		return ""
-	case lexer.Amp, lexer.Caret, lexer.Pipe:
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		if isSet(lhs) && isSet(rhs) {
-			if lhs == rhs {
-				return lhs
-			}
-			return "set"
-		}
-		return ""
+		opStr = "<=>"
+	case lexer.And:
+		opStr = "&&"
+	case lexer.Or:
+		opStr = "||"
+	case lexer.Shl:
+		opStr = "<<"
+	case lexer.Shr:
+		opStr = ">>"
+	case lexer.Amp:
+		opStr = "&"
+	case lexer.Caret:
+		opStr = "^"
+	case lexer.Pipe:
+		opStr = "|"
 	case lexer.Plus:
-		if lhs == "str" && rhs == "str" {
-			return "str"
-		}
-		if lhs == "bytes" && rhs == "bytes" {
-			return "bytes"
-		}
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		if isNum(lhs) && isNum(rhs) {
-			return "float"
-		}
-		return ""
+		opStr = "+"
 	case lexer.Minus:
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		if isNum(lhs) && isNum(rhs) {
-			return "float"
-		}
-		if isSet(lhs) && isSet(rhs) {
-			return lhs
-		}
-		return ""
+		opStr = "-"
 	case lexer.Star:
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		if isNum(lhs) && isNum(rhs) {
-			return "float"
-		}
-		if (lhs == "str" && rhs == "int") || (lhs == "int" && rhs == "str") {
-			return "str"
-		}
-		return ""
-	case lexer.Percent:
-		if lhs == "int" && rhs == "int" {
-			return "int"
-		}
-		if isNum(lhs) && isNum(rhs) {
-			return "float"
-		}
-		return ""
+		opStr = "*"
 	case lexer.Slash:
-		if isNum(lhs) && isNum(rhs) {
-			return "float"
-		}
-		return ""
+		opStr = "/"
+	case lexer.Percent:
+		opStr = "%"
 	default:
 		return ""
 	}
+	res, ok := CheckBinOp(opStr, lhs, rhs)
+	if !ok {
+		return ""
+	}
+	return res
 }
 
 func indexElemType(recv string, idx int) string {

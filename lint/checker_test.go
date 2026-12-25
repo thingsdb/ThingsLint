@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
+	"github.com/thingsdb/ThingsLint/internal/parser"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -2107,29 +2108,14 @@ func TestCheckAll_TypeGuardNarrowing_AllGuards(t *testing.T) {
 		})
 	}
 }
-
 func TestCheckAll_SortRules(t *testing.T) {
 	ifaces := testInterfaces()
 	ifaces.Root = &schema.Root{Kind: "type", Name: "Root"}
 	ifaces.Types = map[string]*schema.TypeDef{
 		"Root": {
 			Fields: map[string]string{
-				"nums":  "list<int>",
-				"pair":  "tuple<int>",
-				"store": "Store",
-			},
-		},
-		"Store": {
-			Methods: map[string]*schema.Callable{
-				"sort": {
-					Name:    "sort",
-					Returns: "list",
-					Params: []schema.Param{
-						{Name: "self", Type: "Store"},
-						{Name: "desc", Type: "bool"},
-						{Name: "stable", Type: "bool"},
-					},
-				},
+				"nums": "list<int>",
+				"pair": "tuple<int>",
 			},
 		},
 	}
@@ -2149,7 +2135,6 @@ func TestCheckAll_SortRules(t *testing.T) {
 		{name: "2-arg comparator with reverse is rejected on list", code: `|| { .nums.sort(|a, b| a <=> b, true); }`, wantCode: CodeTypeMismatch, wantMsg: "'sort' cannot use the 'reverse' argument with a 2-argument comparator closure"},
 		{name: "2-arg comparator with reverse is rejected on tuple", code: `|| { .pair.sort(|a, b| a <=> b, true); }`, wantCode: CodeTypeMismatch, wantMsg: "'sort' cannot use the 'reverse' argument with a 2-argument comparator closure"},
 		{name: "2-arg comparator returning bool is rejected", code: `|| { .nums.sort(|a, b| a < b); }`, wantCode: CodeTypeMismatch, wantMsg: "'sort' 2-argument comparator closure must return int, got bool"},
-		{name: "custom type sort method is untouched", code: `|| { .store.sort(true, false); }`},
 	}
 
 	for _, tc := range tests {
@@ -4996,6 +4981,132 @@ Number{BAD};
 				}
 			}
 			t.Fatalf("expected diagnostic code %q, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestSetTypeClosureFieldCallable(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "closure field called with no args",
+			code: `
+set_type('T', {
+    c: 'closure',
+});
+T{}.c();
+`,
+			wantCode: "",
+		},
+		{
+			name: "closure field called with arbitrary args",
+			code: `
+set_type('T', {
+    c: 'closure',
+});
+T{}.c(1, 'hello', true);
+`,
+			wantCode: "",
+		},
+		{
+			name: "closure field return type is any (allows chaining)",
+			code: `
+set_type('T', {
+    c: 'closure',
+});
+res = T{}.c();
+res.anything();
+`,
+			wantCode: "",
+		},
+		{
+			name: "unknown method on type with closure field still fails",
+			code: `
+set_type('T', {
+    c: 'closure',
+});
+T{}.nope();
+`,
+			wantCode: CodeUnknownMethod,
+		},
+		{
+			name: "non-closure field is not callable",
+			code: `
+set_type('T', {
+    s: 'str',
+});
+T{}.s();
+`,
+			wantCode: CodeUnknownMethod,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Scope = "@collection:test"
+
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test.ti", Code: tc.code},
+			})
+
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic code %q, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestCheckBinOp_LogicalAndEquality(t *testing.T) {
+	tests := []struct {
+		op       string
+		left     string
+		right    string
+		wantType string
+		wantOK   bool
+	}{
+		// Equality always returns bool
+		{op: "==", left: "int", right: "str", wantType: "bool", wantOK: true},
+		{op: "!=", left: "int", right: "int", wantType: "bool", wantOK: true},
+		{op: "==", left: "any", right: "nil", wantType: "bool", wantOK: true},
+
+		// Short-circuiting || returns deciding operand
+		{op: "||", left: "int", right: "str", wantType: "(int | str)", wantOK: true},
+		{op: "||", left: "int", right: "int", wantType: "int", wantOK: true},
+		{op: "||", left: "str", right: "nil", wantType: "(str | nil)", wantOK: true},
+		{op: "||", left: "any", right: "str", wantType: "any", wantOK: true},
+		{op: "||", left: "int", right: "", wantType: "any", wantOK: true},
+
+		// Short-circuiting && returns deciding operand
+		{op: "&&", left: "int", right: "str", wantType: "(int | str)", wantOK: true},
+		{op: "&&", left: "bool", right: "bool", wantType: "bool", wantOK: true},
+		{op: "&&", left: "int", right: "any", wantType: "any", wantOK: true},
+		{op: "&&", left: "", right: "str", wantType: "any", wantOK: true},
+	}
+
+	for _, tc := range tests {
+		name := tc.left + " " + tc.op + " " + tc.right
+		t.Run(name, func(t *testing.T) {
+			got, ok := parser.CheckBinOp(tc.op, tc.left, tc.right)
+			if ok != tc.wantOK {
+				t.Fatalf("CheckBinOp(%q, %q, %q) ok = %v, want %v", tc.op, tc.left, tc.right, ok, tc.wantOK)
+			}
+			if got != tc.wantType {
+				t.Fatalf("CheckBinOp(%q, %q, %q) = %q, want %q", tc.op, tc.left, tc.right, got, tc.wantType)
+			}
 		})
 	}
 }

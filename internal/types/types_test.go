@@ -21,7 +21,7 @@ func TestParseHints(t *testing.T) {
 		"[int, str]",
 	}
 	for _, c := range cases {
-		if _, err := Parse(c); err != nil {
+		if _, err := parser.ParseWithTypes(c, nil); err != nil {
 			t.Errorf("Parse(%q) failed: %v", c, err)
 		}
 	}
@@ -44,7 +44,7 @@ func TestIsCompatible(t *testing.T) {
 		{"dict<str:int>", "dict<str:any>", true},
 	}
 	for _, tc := range cases {
-		if got := IsCompatible(tc.got, tc.expected); got != tc.want {
+		if got := parser.IsCompatible(tc.got, tc.expected); got != tc.want {
 			t.Errorf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
 		}
 	}
@@ -103,7 +103,7 @@ func TestSubstituteSelf(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := SubstituteSelf(tc.typeExpr, tc.selfType)
+			got := parser.SubstituteSelf(tc.typeExpr, tc.selfType)
 			if got != tc.want {
 				t.Fatalf("SubstituteSelf(%q, %q) = %q, want %q", tc.typeExpr, tc.selfType, got, tc.want)
 			}
@@ -218,7 +218,7 @@ func TestIsCompatible_InlineThingShapes(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := IsCompatible(tc.got, tc.expected)
+			got := parser.IsCompatible(tc.got, tc.expected)
 			if got != tc.want {
 				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
 			}
@@ -348,7 +348,7 @@ func TestIsCompatible_Nested(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := IsCompatible(tc.got, tc.expected); got != tc.want {
+			if got := parser.IsCompatible(tc.got, tc.expected); got != tc.want {
 				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
 			}
 		})
@@ -372,7 +372,7 @@ func TestIsCompatible_Unions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := IsCompatible(tc.got, tc.expected); got != tc.want {
+			if got := parser.IsCompatible(tc.got, tc.expected); got != tc.want {
 				t.Fatalf("IsCompatible(%q, %q) = %v, want %v", tc.got, tc.expected, got, tc.want)
 			}
 		})

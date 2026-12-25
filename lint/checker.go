@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/types"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -143,7 +142,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 
 		if m := lookupMethod(ifaces, recv, name); m != nil {
-			ret := types.SubstituteSelf(m.Returns, recv)
+			ret := parser.SubstituteSelf(m.Returns, recv)
 			return substituteGeneric(recv, ret)
 		}
 		return ""
@@ -229,7 +228,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Col:     prop.Col,
 					Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
 				})
-			} else if prop.IsAssign && prop.ValueType != "" && propType != "" && !types.IsCompatible(prop.ValueType, propType) {
+			} else if prop.IsAssign && prop.ValueType != "" && propType != "" && !parser.IsCompatible(prop.ValueType, propType) {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  src.Name,
@@ -280,7 +279,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Col:     prop.Col,
 					Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
 				})
-			} else if prop.ValueType != "" && propType != "" && !types.IsCompatible(prop.ValueType, propType) {
+			} else if prop.ValueType != "" && propType != "" && !parser.IsCompatible(prop.ValueType, propType) {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  src.Name,
@@ -293,7 +292,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 
 	for _, b := range p.BinOps {
-		if _, ok := checkBinOp(b.Op, b.Left, b.Right); !ok {
+		if _, ok := parser.CheckBinOp(b.Op, b.Left, b.Right); !ok {
 			diags = append(diags, Diagnostic{
 				Code:    CodeInvalidBinOp,
 				Source:  src.Name,
@@ -304,7 +303,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 	}
 	for _, rc := range p.ReturnChecks {
-		if !types.IsCompatible(rc.Got, rc.Expected) {
+		if !parser.IsCompatible(rc.Got, rc.Expected) {
 			diags = append(diags, Diagnostic{
 				Code:    CodeReturnTypeMismatch,
 				Source:  src.Name,
@@ -417,6 +416,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			Message: fmt.Sprintf("unknown type or enum '%s'", inst.Name),
 		})
 	}
+
 	for _, call := range p.Calls {
 		if call.IsMethod && (call.Receiver == "" || call.Receiver == "any") {
 			continue
@@ -488,7 +488,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				if arg.Type == "" {
 					continue
 				}
-				// checkThingSearch validates partial options, unknown keys, and value types.
+				// checkThingSearch validates partial options, unknown keys, and value parser.
 				if call.IsMethod && isBuiltin && call.Name == "search" && i == 1 && strings.HasPrefix(arg.Type, "{") {
 					continue
 				}
@@ -501,16 +501,16 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				expected = substituteGeneric(call.Receiver, expected)
 
 				argType := arg.Type
-				if arg.Type == "str" && arg.Literal != "" && types.HasStringLiteral(expected) {
+				if arg.Type == "str" && arg.Literal != "" && parser.HasStringLiteral(expected) {
 					argType = "'" + arg.Literal + "'"
-				} else if arg.Type == "int" && arg.Literal != "" && types.HasIntLiteral(expected) {
+				} else if arg.Type == "int" && arg.Literal != "" && parser.HasIntLiteral(expected) {
 					argType = arg.Literal
 				}
 				if valid := lookupParamOptions(ifaces, call, i); len(valid) > 0 && strings.HasPrefix(argType, "{") {
 					diags = append(diags, checkOptionsMap(src.Name, call, i, params[paramIdx].Name, valid)...)
 					continue
 				}
-				if !types.IsCompatible(argType, expected) {
+				if !parser.IsCompatible(argType, expected) {
 					diags = append(diags, Diagnostic{
 						Code:   CodeTypeMismatch,
 						Source: src.Name,
@@ -641,7 +641,7 @@ func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string,
 			continue
 		}
 		val = strings.TrimSpace(val)
-		if val != "" && !types.IsCompatible(val, expectedType) {
+		if val != "" && !parser.IsCompatible(val, expectedType) {
 			diags = append(diags, Diagnostic{
 				Code:    CodeTypeMismatch,
 				Source:  srcName,
@@ -666,7 +666,7 @@ func lookupParamOptions(ifaces *schema.Interfaces, call parser.Call, argIdx int)
 	if len(params) <= argIdx {
 		return nil
 	}
-	fields, ok := types.ParseInlineThingFields(params[argIdx].Type)
+	fields, ok := parser.ParseInlineThingFields(params[argIdx].Type)
 	if !ok {
 		return nil
 	}

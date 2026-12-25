@@ -1,9 +1,7 @@
-package types
+package parser
 
 import (
 	"strings"
-
-	"github.com/thingsdb/ThingsLint/internal/parser"
 )
 
 func IsCompatible(got, expected string) bool {
@@ -18,14 +16,14 @@ func IsCompatible(got, expected string) bool {
 		return true
 	}
 
-	gotBase, _ := parser.SplitGeneric(got)
+	gotBase, _ := SplitGeneric(got)
 	if gotBase == expected {
 		return true
 	}
 
 	// Unwrap parenthesized unions: (A | B | C)
 	if isParenUnion(got) {
-		for _, part := range parser.SplitOnTopLevel(got[1:len(got)-1], '|') {
+		for _, part := range SplitOnTopLevel(got[1:len(got)-1], '|') {
 			if !IsCompatible(part, expected) {
 				return false
 			}
@@ -33,7 +31,7 @@ func IsCompatible(got, expected string) bool {
 		return true
 	}
 	if isParenUnion(expected) {
-		for _, part := range parser.SplitOnTopLevel(expected[1:len(expected)-1], '|') {
+		for _, part := range SplitOnTopLevel(expected[1:len(expected)-1], '|') {
 			if IsCompatible(got, part) {
 				return true
 			}
@@ -69,7 +67,7 @@ func IsCompatible(got, expected string) bool {
 		if expected == "thing" {
 			return true
 		}
-		if expBase, expArgs := parser.SplitGeneric(expected); expBase == "thing" && len(expArgs) == 1 {
+		if expBase, expArgs := SplitGeneric(expected); expBase == "thing" && len(expArgs) == 1 {
 			for _, valType := range parseInlineThingFields(got) {
 				if !IsCompatible(valType, expArgs[0]) {
 					return false
@@ -90,8 +88,8 @@ func IsCompatible(got, expected string) bool {
 		// Inline literals like [uuid(), "Iris"] are currently inferred as
 		// list<(uuid | str)>. Check that the element type is compatible with
 		// the expected union of tuple element types.
-		if base, args := parser.SplitGeneric(got); (base == "list" || base == "tuple") && len(args) == 1 {
-			expElems := parser.SplitOnTopLevel(expected[1:len(expected)-1], ',')
+		if base, args := SplitGeneric(got); (base == "list" || base == "tuple") && len(args) == 1 {
+			expElems := SplitOnTopLevel(expected[1:len(expected)-1], ',')
 			if len(expElems) == 0 {
 				return true
 			}
@@ -105,8 +103,8 @@ func IsCompatible(got, expected string) bool {
 		return true
 	}
 
-	gotBase, gotArgs := parser.SplitGeneric(got)
-	expBase, expArgs := parser.SplitGeneric(expected)
+	gotBase, gotArgs := SplitGeneric(got)
+	expBase, expArgs := SplitGeneric(expected)
 	if gotBase == expBase && len(expArgs) > 0 {
 		// Untyped container (e.g. "list") is compatible with "list<int>".
 		if len(gotArgs) == 0 {
@@ -173,29 +171,13 @@ func isInlineThingCompatible(got, expected string) bool {
 	return true
 }
 
-func parseInlineThingFields(s string) map[string]string {
-	fields := make(map[string]string)
-	inner := strings.TrimSpace(s[1 : len(s)-1])
-	if inner == "" {
-		return fields
-	}
-	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
-		key, val, ok := strings.Cut(entry, ":")
-		if !ok {
-			continue
-		}
-		fields[strings.TrimSpace(key)] = strings.TrimSpace(val)
-	}
-	return fields
-}
-
 func isInlineArr(s string) bool {
 	return len(s) >= 2 && s[0] == '[' && s[len(s)-1] == ']'
 }
 
 func isInlineArrCompatible(got, expected string) bool {
-	gotElems := parser.SplitOnTopLevel(strings.TrimSpace(got[1:len(got)-1]), ',')
-	expElems := parser.SplitOnTopLevel(strings.TrimSpace(expected[1:len(expected)-1]), ',')
+	gotElems := SplitOnTopLevel(strings.TrimSpace(got[1:len(got)-1]), ',')
+	expElems := SplitOnTopLevel(strings.TrimSpace(expected[1:len(expected)-1]), ',')
 	if len(gotElems) != len(expElems) {
 		return false
 	}
@@ -226,7 +208,7 @@ func HasIntLiteral(t string) bool {
 func hasLiteralMember(t string, pred func(string) bool) bool {
 	t = strings.TrimSpace(t)
 	if isParenUnion(t) {
-		for _, part := range parser.SplitOnTopLevel(t[1:len(t)-1], '|') {
+		for _, part := range SplitOnTopLevel(t[1:len(t)-1], '|') {
 			if hasLiteralMember(part, pred) {
 				return true
 			}

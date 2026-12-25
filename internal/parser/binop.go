@@ -1,24 +1,30 @@
-package lint
+package parser
 
-import "github.com/thingsdb/ThingsLint/internal/parser"
+import (
+	"fmt"
+)
 
-func checkBinOp(op, left, right string) (string, bool) {
+func CheckBinOp(op, left, right string) (string, bool) {
+	if op == "==" || op == "!=" {
+		return "bool", true
+	}
+
 	// Skip when either side is unknown or dynamic.
 	if left == "" || right == "" || left == "any" || right == "any" {
 		return "any", true
 	}
 
-	if members, ok := parser.UnwrapUnion(left); ok {
+	if members, ok := UnwrapUnion(left); ok {
 		for _, m := range members {
-			if res, ok := checkBinOp(op, m, right); ok {
+			if res, ok := CheckBinOp(op, m, right); ok {
 				return res, true
 			}
 		}
 		return "", false
 	}
-	if members, ok := parser.UnwrapUnion(right); ok {
+	if members, ok := UnwrapUnion(right); ok {
 		for _, m := range members {
-			if res, ok := checkBinOp(op, left, m); ok {
+			if res, ok := CheckBinOp(op, left, m); ok {
 				return res, true
 			}
 		}
@@ -27,7 +33,7 @@ func checkBinOp(op, left, right string) (string, bool) {
 
 	isNum := func(t string) bool { return t == "int" || t == "float" }
 	isSet := func(t string) bool {
-		base, _ := parser.SplitGeneric(t)
+		base, _ := SplitGeneric(t)
 		return base == "set"
 	}
 
@@ -126,26 +132,36 @@ func checkBinOp(op, left, right string) (string, bool) {
 		isStrOrBytes := func(t string) bool { return t == "str" || t == "bytes" }
 		isDateTime := func(t string) bool { return t == "datetime" || t == "timeval" }
 
+		res := "bool"
+		if op == "<=>" {
+			res = "int"
+		}
+
 		if isNumOrBool(left) && isNumOrBool(right) {
-			return "bool", true
+			return res, true
 		}
 		if isStrOrBytes(left) && isStrOrBytes(right) {
-			return "bool", true
+			return res, true
 		}
 		if isDateTime(left) && isDateTime(right) {
-			return "bool", true
+			return res, true
 		}
 		if isSet(left) && isSet(right) {
-			return "bool", true
+			return res, true
 		}
 		if left == "uuid" && right == "uuid" {
-			return "bool", true
+			return res, true
 		}
 		return "", false
 
-	case "==", "!=", "&&", "||":
-		return "bool", true
+	case "&&", "||":
+		if left == right {
+			return left, true
+		}
+		if left == "" || right == "" || left == "any" || right == "any" {
+			return "any", true
+		}
+		return fmt.Sprintf("(%s | %s)", left, right), true
 	}
-
 	return "any", true
 }

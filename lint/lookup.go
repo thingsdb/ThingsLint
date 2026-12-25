@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/parser"
-	"github.com/thingsdb/ThingsLint/internal/types"
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
@@ -90,6 +89,22 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 				if typ.Methods != nil {
 					if m, ok := typ.Methods[call.Name]; ok {
 						return m, false
+					}
+				}
+				if typ.Fields != nil {
+					if fieldType, ok := typ.Fields[call.Name]; ok {
+						if fieldType == "closure" {
+							return &schema.Callable{
+								Name:    call.Name,
+								Returns: "any",
+								Params: []schema.Param{
+									{Name: "args", Type: "any", Optional: true, Variadic: true},
+								},
+							}, true
+						}
+						if fn := parseClosureSig(fieldType); fn != nil {
+							return fn, true
+						}
 					}
 				}
 			}
@@ -263,7 +278,7 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 				if m, ok := typ.Methods[name]; ok {
 					initVars["this"] = owner
 					addParams(m.Params)
-					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
+					return parser.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
 				}
 			}
 		}
@@ -275,7 +290,7 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 				if m, ok := en.Methods[name]; ok {
 					initVars["this"] = owner
 					addParams(m.Params)
-					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
+					return parser.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
 				}
 			}
 		}
@@ -286,7 +301,7 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 			if en, ok := ifaces.Modules[owner]; ok && en.Methods != nil {
 				if m, ok := en.Methods[name]; ok {
 					addParams(m.Params)
-					return types.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
+					return parser.SubstituteSelf(m.Returns, owner), initVars, m.WSE, true
 				}
 			}
 		}

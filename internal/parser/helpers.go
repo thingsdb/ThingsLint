@@ -1,4 +1,4 @@
-package types
+package parser
 
 import (
 	"strings"
@@ -15,6 +15,22 @@ func ParseInlineThingFields(s string) (map[string]string, bool) {
 		fields[strings.TrimSuffix(k, "?")] = v
 	}
 	return fields, true
+}
+
+func parseInlineThingFields(s string) map[string]string {
+	fields := make(map[string]string)
+	inner := strings.TrimSpace(s[1 : len(s)-1])
+	if inner == "" {
+		return fields
+	}
+	for _, entry := range SplitOnTopLevel(inner, ',') {
+		key, val, ok := strings.Cut(entry, ":")
+		if !ok {
+			continue
+		}
+		fields[strings.TrimSpace(key)] = strings.TrimSpace(val)
+	}
+	return fields
 }
 
 func SubstituteSelf(typeExpr, selfType string) string {
