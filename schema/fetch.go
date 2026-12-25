@@ -30,14 +30,14 @@ const interfacesQuery = `interfaces({
 });`
 
 const liveSourcesQuery = `{
-	procedures: procedures_info(),
-	types: types_info(),
-	enums: enums_info(),
-	tasks: tasks().map(|t| {
+	procedures: try(procedures_info()) || nil,
+	types: try(types_info()) || nil,
+	enums: try(enums_info()) || nil,
+	tasks: try(tasks().map(|t| {
 		id: t.id(),
 		code: t.closure(),
 		args: t.args().map(|a| type(a)),
-	}),
+	})) || nil,
 };`
 
 func Fetch(cfg ConnConfig) (*Interfaces, error) {
