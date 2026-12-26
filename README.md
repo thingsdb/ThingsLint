@@ -9,12 +9,12 @@
 
 **1. Download the latest version:**
 
-- [Linux (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-linux-amd64-0.1.0.tar.gz)
-- [Linux (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-linux-arm64-0.1.0.tar.gz)
-- [Darwin (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-darwin-amd64-0.1.0.tar.gz)
-- [Darwin (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-darwin-arm64-0.1.0.tar.gz)
-- [Windows (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-windows-amd64-0.1.0.tar.gz)
-- [Windows (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-windows-arm64-0.1.0.tar.gz)
+- [Linux (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-linux-amd64-v0.1.0.tar.gz)
+- [Linux (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-linux-arm64-v0.1.0.tar.gz)
+- [Darwin (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-darwin-amd64-v0.1.0.tar.gz)
+- [Darwin (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-darwin-arm64-v0.1.0.tar.gz)
+- [Windows (amd64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-windows-amd64-v0.1.0.tar.gz)
+- [Windows (arm64)](https://github.com/thingsdb/ThingsLint/releases/download/v0.1.0/tilint-windows-arm64-v0.1.0.tar.gz)
 
 **2. Extract the contents of the archive using a tool like `tar`. Here's an example for Linux (amd64):**
 
