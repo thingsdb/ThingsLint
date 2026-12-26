@@ -1,0 +1,32 @@
+name: CI (golang)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  golangci:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
+      - name: Check for stray prints outside cmd/
+        run: |
+          if rg -n --glob '*.go' --glob '!*_test.go' --glob '!cmd/**' \
+            '\b(fmt\.(Print|Printf|Println|Fprint|Fprintf|Fprintln)|log\.(Print|Printf|Println)|print|println)\b' .; then
+            echo "::error::Stray print/log call found outside cmd/"
+            exit 1
+          fi
