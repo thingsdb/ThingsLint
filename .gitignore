@@ -2,4 +2,5 @@
 *.mp
 
 # Binary
-/tilint
+/tilino
+bin/
