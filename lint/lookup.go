@@ -14,13 +14,13 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 			for _, m := range members {
 				sub := call
 				sub.Receiver = m
-				if c, found := lookupCallable(ifaces, sub, stubModules); found {
-					return c, true
+				if c, isBuiltin := lookupCallable(ifaces, sub, stubModules); c != nil {
+					return c, isBuiltin
 				}
 			}
 			return nil, false
 		}
-		if call.Receiver == "" || call.Receiver == "any" {
+		if call.Receiver == "" || call.Receiver == "any" || call.Receiver == "(any)" {
 			return nil, false
 		}
 		if modName, ok := strings.CutPrefix(call.Receiver, "module:"); ok {
@@ -332,6 +332,14 @@ func rootReceiverName(root *schema.Root) string {
 
 func isCustomTypeOrEnum(ifaces *schema.Interfaces, recv string) bool {
 	if recv == "" || recv == "$root" {
+		return false
+	}
+	if members, ok := parser.UnwrapUnion(recv); ok {
+		for _, m := range members {
+			if isCustomTypeOrEnum(ifaces, m) {
+				return true
+			}
+		}
 		return false
 	}
 	base, _ := parser.SplitGeneric(recv)

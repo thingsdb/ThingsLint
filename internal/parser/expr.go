@@ -215,6 +215,10 @@ func (p *Parser) parseIdent() string {
 	}
 	if isAssign(p.peek().Kind) {
 		op := p.advance()
+		if op.Kind == lexer.Assign && p.lookupVar(ident.Literal) == "" &&
+			(p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or) {
+			p.setVar(ident.Literal, "closure")
+		}
 		typ := p.parseStatement()
 		if op.Kind == lexer.Assign {
 			if typ == "" {

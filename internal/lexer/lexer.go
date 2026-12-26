@@ -336,6 +336,12 @@ func (l *Lexer) readTemplateText() Token {
 	for l.pos < len(l.src) {
 		c := l.src[l.pos]
 		if c == '`' {
+			// Doubled backtick `` is an escaped literal backtick inside a template string.
+			if l.pos+1 < len(l.src) && l.src[l.pos+1] == '`' {
+				l.advance()
+				l.advance()
+				continue
+			}
 			if l.pos > start {
 				return Token{Kind: TemplateText, Literal: l.src[start:l.pos], Line: line, Col: col}
 			}

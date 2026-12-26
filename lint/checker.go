@@ -60,6 +60,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	dirs := parseDirectives(src.Code)
 	rootWasThing := ifaces.Root == nil || ifaces.Root.Kind == "thing"
 	prescanSchema(ifaces, src.Code)
+	isCustomTypeFn := func(name string) bool {
+		return isCustomType(ifaces, name)
+	}
 	lookupReturn := func(name string) string {
 		if name == "root" {
 			if !strings.HasPrefix(ifaces.Scope, "@collection:") {
@@ -183,6 +186,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		ClosureDefaults: closureDefaults,
 		Modules:         modules,
 		StubModules:     stubModules,
+		IsCustomTypeFn: func(name string) bool {
+			return isCustomType(ifaces, name)
+		},
 	})
 
 	for _, rx := range p.Regexes {
@@ -221,14 +227,17 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		propType, ok := lookupProp(ifaces, prop.Receiver, prop.Name)
 		if prop.Receiver == "$root" {
 			if !ok {
-				diags = append(diags, Diagnostic{
-					Code:    CodeUnknownProperty,
-					Source:  src.Name,
-					Line:    prop.Line,
-					Col:     prop.Col,
-					Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
-				})
-			} else if prop.IsAssign && prop.ValueType != "" && propType != "" && !parser.IsCompatible(prop.ValueType, propType) {
+				isNormalRootThing := ifaces.Root != nil && ifaces.Root.Kind == "thing" && ifaces.Root.Type == ""
+				if !(prop.IsAssign && isNormalRootThing) {
+					diags = append(diags, Diagnostic{
+						Code:    CodeUnknownProperty,
+						Source:  src.Name,
+						Line:    prop.Line,
+						Col:     prop.Col,
+						Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
+					})
+				}
+			} else if prop.IsAssign && prop.ValueType != "" && propType != "" && !parser.IsCompatibleWithTypes(prop.ValueType, propType, isCustomTypeFn) {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  src.Name,
@@ -279,7 +288,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Col:     prop.Col,
 					Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
 				})
-			} else if prop.ValueType != "" && propType != "" && !parser.IsCompatible(prop.ValueType, propType) {
+			} else if prop.ValueType != "" && propType != "" && !parser.IsCompatibleWithTypes(prop.ValueType, propType, isCustomTypeFn) {
 				diags = append(diags, Diagnostic{
 					Code:    CodeTypeMismatch,
 					Source:  src.Name,
@@ -303,7 +312,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 	}
 	for _, rc := range p.ReturnChecks {
-		if !parser.IsCompatible(rc.Got, rc.Expected) {
+		if !parser.IsCompatibleWithTypes(rc.Got, rc.Expected, isCustomTypeFn) {
 			diags = append(diags, Diagnostic{
 				Code:    CodeReturnTypeMismatch,
 				Source:  src.Name,
@@ -418,7 +427,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	}
 
 	for _, call := range p.Calls {
-		if call.IsMethod && (call.Receiver == "" || call.Receiver == "any") {
+		if call.IsMethod && (call.Receiver == "" || call.Receiver == "any" || call.Receiver == "(any)") {
 			continue
 		}
 		var fn *schema.Callable
@@ -432,6 +441,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			fn, isBuiltin = lookupCallable(ifaces, call, p.StubModules)
 		}
 		if fn == nil {
+			if !call.IsMethod && (call.VarType == "any" || call.VarType == "closure") {
+				continue
+			}
 			code := CodeUnknownFunction
 			msg := fmt.Sprintf("unknown function '%s'", call.Name)
 			if call.IsMethod {
@@ -507,10 +519,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					argType = arg.Literal
 				}
 				if valid := lookupParamOptions(ifaces, call, i); len(valid) > 0 && strings.HasPrefix(argType, "{") {
-					diags = append(diags, checkOptionsMap(src.Name, call, i, params[paramIdx].Name, valid)...)
+					diags = append(diags, checkOptionsMap(src.Name, call, i, params[paramIdx].Name, valid, isCustomTypeFn)...)
 					continue
 				}
-				if !parser.IsCompatible(argType, expected) {
+				if !parser.IsCompatibleWithTypes(argType, expected, isCustomTypeFn) {
 					diags = append(diags, Diagnostic{
 						Code:   CodeTypeMismatch,
 						Source: src.Name,
@@ -524,10 +536,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 
 		if call.IsMethod && isBuiltin {
-			diags = append(diags, checkBuiltinMethod(ifaces, src.Name, call)...)
+			diags = append(diags, checkBuiltinMethod(ifaces, src.Name, call, isCustomTypeFn)...)
 		}
 		if !call.IsMethod && isBuiltin {
-			diags = append(diags, checkBuiltinFunc(ifaces, src.Name, call)...)
+			diags = append(diags, checkBuiltinFunc(ifaces, src.Name, call, isCustomTypeFn)...)
 		}
 	}
 
@@ -601,7 +613,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 	return diags
 }
 
-func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string, valid map[string]string) []Diagnostic {
+func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string, valid map[string]string, isCustomTypeFn func(name string) bool) []Diagnostic {
 	if len(call.Args) <= argIdx {
 		return nil
 	}
@@ -641,7 +653,7 @@ func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string,
 			continue
 		}
 		val = strings.TrimSpace(val)
-		if val != "" && !parser.IsCompatible(val, expectedType) {
+		if val != "" && !parser.IsCompatibleWithTypes(val, expectedType, isCustomTypeFn) {
 			diags = append(diags, Diagnostic{
 				Code:    CodeTypeMismatch,
 				Source:  srcName,

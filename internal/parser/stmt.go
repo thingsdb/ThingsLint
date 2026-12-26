@@ -225,6 +225,13 @@ func (p *Parser) parseClosure() string {
 	return typ
 }
 
+// ParseClosureFromTokens parses a closure literal starting at toks[0] and
+func ParseClosureFromTokens(toks []lexer.Token) (sig string, arity int, ret string, consumed int) {
+	p := &Parser{toks: toks}
+	sig, arity, ret = p.parseClosureWithDefaults(nil)
+	return sig, arity, ret, p.pos
+}
+
 func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, string) {
 	p.pushScope()
 	defer p.popScope()
@@ -322,4 +329,8 @@ func (p *Parser) skipTypeHint(allowPipe bool) {
 		}
 		p.advance()
 	}
+}
+
+func (p *Parser) IsCompatible(got, expected string) bool {
+	return IsCompatibleWithTypes(got, expected, p.isCustomTypeFn)
 }

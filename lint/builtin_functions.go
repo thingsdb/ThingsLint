@@ -10,7 +10,7 @@ import (
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
-func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
+func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Call, isCustomTypeFn func(name string) bool) []Diagnostic {
 	switch call.Name {
 	case "datetime", "timeval":
 		return checkDateTimeCall(srcName, call)
@@ -18,13 +18,13 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkEnum(srcName, call)
 	case "export":
 		if opts := lookupParamOptions(ifaces, call, 0); opts != nil {
-			return checkOptionsMap(srcName, call, 0, "option", opts)
+			return checkOptionsMap(srcName, call, 0, "option", opts, isCustomTypeFn)
 		}
 	case "fut":
 		return checkFutCall(srcName, call)
 	case "import", "json_dump":
 		if opts := lookupParamOptions(ifaces, call, 1); opts != nil {
-			return checkOptionsMap(srcName, call, 1, "option", opts)
+			return checkOptionsMap(srcName, call, 1, "option", opts, isCustomTypeFn)
 		}
 	case "mod_enum":
 		return checkModEnum(srcName, call)

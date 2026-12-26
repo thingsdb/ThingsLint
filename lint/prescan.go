@@ -80,6 +80,43 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 	var deletedTypes []string
 
 	for i := 0; i+2 < len(toks); i++ {
+		// Detect .prop = expr on a normal root thing (e.g. .t = 5;).
+		if i+3 < len(toks) &&
+			toks[i].Kind == lexer.Dot &&
+			toks[i+1].Kind == lexer.Ident &&
+			toks[i+2].Kind == lexer.Assign {
+
+			isRootRecv := i == 0 ||
+				(toks[i-1].Kind == lexer.Ident && (toks[i-1].Literal == "this" || toks[i-1].Literal == "root")) ||
+				(toks[i-1].Kind == lexer.Semi || toks[i-1].Kind == lexer.LBrace)
+
+			if isRootRecv && ifaces.Root != nil && ifaces.Root.Kind == "thing" && ifaces.Root.Type == "" {
+				propName := toks[i+1].Literal
+				if ifaces.Root.Keys == nil {
+					ifaces.Root.Keys = make(map[string]string)
+				}
+				if _, exists := ifaces.Root.Keys[propName]; !exists {
+					valType := "any"
+					switch toks[i+3].Kind {
+					case lexer.Int:
+						valType = "int"
+					case lexer.Float:
+						valType = "float"
+					case lexer.String:
+						valType = "str"
+					case lexer.KwTrue, lexer.KwFalse:
+						valType = "bool"
+					case lexer.Pipe:
+						if sig := parser.FormatClosureSig(toks, i+3); sig != "" {
+							valType = sig
+						}
+					}
+					ifaces.Root.Keys[propName] = valType
+				}
+			}
+			continue
+		}
+
 		// Detect .to_type('TypeName') on root/this before the Ident guard below.
 		if i+3 < len(toks) &&
 			toks[i].Kind == lexer.Dot &&
@@ -173,7 +210,7 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 			}
 			// Expect: set_type ( 'Name' , { field: 'type', ... } )
 			if i+4 < len(toks) && toks[i+3].Kind == lexer.Comma && toks[i+4].Kind == lexer.LBrace {
-				parseSetTypeFields(toks, i+4, td.Fields)
+				parseSetTypeFields(toks, i+4, td)
 			}
 		case "del_type":
 			deletedTypes = append(deletedTypes, name)
@@ -206,7 +243,15 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 		delete(ifaces.Types, name)
 	}
 }
-func parseSetTypeFields(toks []lexer.Token, braceIdx int, fields map[string]string) {
+
+func parseSetTypeFields(toks []lexer.Token, braceIdx int, td *schema.TypeDef) {
+	if td.Fields == nil {
+		td.Fields = make(map[string]string)
+	}
+	if td.Methods == nil {
+		td.Methods = make(map[string]*schema.Callable)
+	}
+
 	depth := 0
 	for i := braceIdx; i < len(toks); i++ {
 		switch toks[i].Kind {
@@ -223,16 +268,35 @@ func parseSetTypeFields(toks []lexer.Token, braceIdx int, fields map[string]stri
 		if depth != 1 {
 			continue
 		}
-		// Match: <ident|string> : <string>
-		if (toks[i].Kind == lexer.Ident || toks[i].Kind == lexer.String) &&
-			i+2 < len(toks) && toks[i+1].Kind == lexer.Colon && toks[i+2].Kind == lexer.String {
-			key := toks[i].Literal
-			if toks[i].Kind == lexer.String {
-				key = unquoteStringLiteral(key)
-			}
+		if (toks[i].Kind != lexer.Ident && toks[i].Kind != lexer.String) ||
+			i+2 >= len(toks) || toks[i+1].Kind != lexer.Colon {
+			continue
+		}
+		key := toks[i].Literal
+		if toks[i].Kind == lexer.String {
+			key = unquoteStringLiteral(key)
+		}
+		switch toks[i+2].Kind {
+		case lexer.String:
 			val := normalizeSetTypeField(unquoteStringLiteral(toks[i+2].Literal))
 			if key != "" && val != "" {
-				fields[key] = val
+				td.Fields[key] = val
+			}
+			i += 2
+		case lexer.Pipe, lexer.Or:
+			if key != "" {
+				sig, _, ret, consumed := parser.ParseClosureFromTokens(toks[i+2:])
+				if fn := parseClosureSig(sig); fn != nil {
+					fn.Name = key
+					if ret != "" {
+						fn.Returns = ret
+					}
+					td.Methods[key] = fn
+				}
+				if consumed > 0 {
+					i += 2 + consumed - 1
+					continue
+				}
 			}
 			i += 2
 		}

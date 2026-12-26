@@ -135,3 +135,45 @@ func assertTokens(t *testing.T, got []Token, want []struct {
 		}
 	}
 }
+
+func TestTemplateEscapedBackticks(t *testing.T) {
+	input := "assert(1, `Used by reporting ``{1}`` with ID ``1```);"
+	l := New(input)
+
+	var kinds []Kind
+	for {
+		tok := l.Next()
+		if tok.Kind == EOF {
+			break
+		}
+		if tok.Kind == Illegal {
+			t.Fatalf("unexpected illegal token: %q at %d:%d", tok.Literal, tok.Line, tok.Col)
+		}
+		kinds = append(kinds, tok.Kind)
+	}
+
+	want := []Kind{
+		Ident,         // assert
+		LParen,        // (
+		Int,           // 1
+		Comma,         // ,
+		TemplateStart, // `
+		TemplateText,  // Used by reporting ``
+		TemplateExpr,  // {
+		Int,           // 1
+		RBrace,        // }
+		TemplateText,  // `` with ID ``1``
+		TemplateEnd,   // `
+		RParen,        // )
+		Semi,          // ;
+	}
+
+	if len(kinds) != len(want) {
+		t.Fatalf("got %d tokens (%v), want %d (%v)", len(kinds), kinds, len(want), want)
+	}
+	for i := range want {
+		if kinds[i] != want[i] {
+			t.Errorf("token[%d]: got %v, want %v", i, kinds[i], want[i])
+		}
+	}
+}

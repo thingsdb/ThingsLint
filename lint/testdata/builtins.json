@@ -81,6 +81,42 @@
         ],
         "returns": "nil"
       },
+      "assert_err": {
+        "kind": "builtin_function",
+        "name": "assert_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "auth_err": {
+        "kind": "builtin_function",
+        "name": "auth_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "bad_data_err": {
+        "kind": "builtin_function",
+        "name": "bad_data_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "base64_decode": {
         "kind": "builtin_function",
         "name": "base64_decode",
@@ -126,6 +162,18 @@
           }
         ],
         "returns": "bytes"
+      },
+      "cancelled_err": {
+        "kind": "builtin_function",
+        "name": "cancelled_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
       },
       "ceil": {
         "kind": "builtin_function",
@@ -387,6 +435,18 @@
         ],
         "returns": "int"
       },
+      "forbidden_err": {
+        "kind": "builtin_function",
+        "name": "forbidden_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "fut": {
         "kind": "builtin_function",
         "name": "fut",
@@ -523,10 +583,10 @@
           {
             "name": "options",
             "optional": true,
-            "type": "{include_builtins?: bool, include_root?: bool, include_types?: bool, include_wpo_types?: bool, include_enums?: bool, include_procedures?: bool, include_modules?: bool}"
+            "type": "{include_builtins?: bool, include_root?: bool, include_types?: bool, include_wpo_types?: bool, include_wpo_names?: bool, include_enums?: bool, include_procedures?: bool, include_modules?: bool}"
           }
         ],
-        "returns": "mpdata<{version: str, scope: str, root?: {kind: str, name?: str, type?: str, keys?: {str: str}}, types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, enums?: thing<{kind: str, name: str, type: str, default: str, members: {str: any}, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, procedures?: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, modules?: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, builtins?: {types: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, functions: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, constants: {str: str}}}>"
+        "returns": "mpdata<{version: str, scope: str, root?: {kind: str, name?: str, type?: str, keys?: {str: str}}, types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_names?: list<str>, enums?: thing<{kind: str, name: str, type: str, default: str, members: {str: any}, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, procedures?: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, modules?: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, builtins?: {types: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, functions: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, constants: {str: str}}}>"
       },
       "is_array": {
         "kind": "builtin_function",
@@ -963,6 +1023,30 @@
         ],
         "returns": "float"
       },
+      "lookup_err": {
+        "kind": "builtin_function",
+        "name": "lookup_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "max_quota_err": {
+        "kind": "builtin_function",
+        "name": "max_quota_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "mod_enum": {
         "kind": "builtin_function",
         "name": "mod_enum",
@@ -982,7 +1066,7 @@
           {
             "name": "value",
             "optional": true,
-            "type": "(int | float | str | bytes | thing | typed)"
+            "type": "(int | float | str | bytes | thing | typed | closure)"
           }
         ],
         "returns": "nil",
@@ -1034,6 +1118,23 @@
         "returns": "nil",
         "wse": true
       },
+      "module_info": {
+        "kind": "builtin_function",
+        "name": "module_info",
+        "params": [
+          {
+            "name": "module",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{conf?: any, conf_error?: str, conf_hint?: thing<{default?: any, doc?: str, hidden?: bool, type?: str}>, created_at: int, defaults?: thing<any>, doc?: str, exposes?: thing<{argmap?: list<str>, defaults?: thing<any>, definition?: str, doc?: str, with_side_effects?: bool}>, file?: str, github_owner?: str, github_ref?: str, github_repo?: str, github_with_token?: bool, name: str, restarts?: int, schema: int, scope: (str | nil), status: str, tasks?: int, ticode?: (thing | nil), version?: str}>"
+      },
+      "modules_info": {
+        "kind": "builtin_function",
+        "name": "modules_info",
+        "params": [],
+        "returns": "list<mpdata<{conf?: any, conf_error?: str, conf_hint?: thing<{default?: any, doc?: str, hidden?: bool, type?: str}>, created_at: int, defaults?: thing<any>, doc?: str, exposes?: thing<{argmap?: list<str>, defaults?: thing<any>, definition?: str, doc?: str, with_side_effects?: bool}>, file?: str, github_owner?: str, github_ref?: str, github_repo?: str, github_with_token?: bool, name: str, restarts?: int, schema: int, scope: (str | nil), status: str, tasks?: int, ticode?: (thing | nil), version?: str}>>"
+      },
       "new": {
         "kind": "builtin_function",
         "name": "new",
@@ -1083,6 +1184,18 @@
         "returns": "str",
         "wse": true
       },
+      "node_err": {
+        "kind": "builtin_function",
+        "name": "node_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "now": {
         "kind": "builtin_function",
         "name": "now",
@@ -1100,6 +1213,42 @@
           }
         ],
         "returns": "any"
+      },
+      "num_arguments_err": {
+        "kind": "builtin_function",
+        "name": "num_arguments_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "operation_err": {
+        "kind": "builtin_function",
+        "name": "operation_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
+      "overflow_err": {
+        "kind": "builtin_function",
+        "name": "overflow_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
       },
       "pack": {
         "kind": "builtin_function",
@@ -1247,7 +1396,7 @@
           {
             "name": "flags",
             "optional": true,
-            "type": "int"
+            "type": "str"
           }
         ],
         "returns": "regex"
@@ -1379,7 +1528,7 @@
           },
           {
             "name": "members",
-            "type": "thing<(int | float | str | bytes | thing | typed)>"
+            "type": "(thing | typed)"
           }
         ],
         "returns": "nil",
@@ -1455,6 +1604,18 @@
           }
         ],
         "returns": "str"
+      },
+      "syntax_err": {
+        "kind": "builtin_function",
+        "name": "syntax_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
       },
       "tan": {
         "kind": "builtin_function",
@@ -1647,6 +1808,18 @@
         ],
         "returns": "int"
       },
+      "type_err": {
+        "kind": "builtin_function",
+        "name": "type_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "type_info": {
         "kind": "builtin_function",
         "name": "type_info",
@@ -1676,6 +1849,18 @@
         ],
         "returns": "uuid"
       },
+      "value_err": {
+        "kind": "builtin_function",
+        "name": "value_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
+      },
       "wse": {
         "kind": "builtin_function",
         "name": "wse",
@@ -1688,6 +1873,18 @@
         ],
         "returns": "any",
         "wse": true
+      },
+      "zero_div_err": {
+        "kind": "builtin_function",
+        "name": "zero_div_err",
+        "params": [
+          {
+            "name": "error_msg",
+            "optional": true,
+            "type": "str"
+          }
+        ],
+        "returns": "nil"
       }
     },
     "types": {
@@ -2686,18 +2883,8 @@
             "owner": "room",
             "params": [
               {
-                "name": "event_or_deep",
+                "name": "event",
                 "type": "(str | int)"
-              },
-              {
-                "name": "event_or_flags",
-                "optional": true,
-                "type": "(str | int)"
-              },
-              {
-                "name": "event_or_arg",
-                "optional": true,
-                "type": "(str | any)"
               },
               {
                 "name": "arg",
@@ -4235,5 +4422,5 @@
     }
   },
   "scope": "@collection:stuff",
-  "version": "1.16.0-alpha0+debug"
+  "version": "1.16.0-alpha4+debug"
 }

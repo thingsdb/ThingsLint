@@ -8,7 +8,7 @@ import (
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
-func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.Call) []Diagnostic {
+func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.Call, isCustomTypeFn func(name string) bool) []Diagnostic {
 	switch call.Name {
 	case "sort":
 		base, _ := parser.SplitGeneric(call.Receiver)
@@ -102,7 +102,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 		base, _ := parser.SplitGeneric(call.Receiver)
 		if base == "datetime" || base == "timeval" {
 			if opts := lookupParamOptions(ifaces, call, 0); opts != nil {
-				return checkOptionsMap(srcName, call, 0, "property", opts)
+				return checkOptionsMap(srcName, call, 0, "property", opts, isCustomTypeFn)
 			}
 		}
 		if base != "str" || len(call.Args) < 2 {
@@ -155,7 +155,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 			}
 		}
 		if opts := lookupParamOptions(ifaces, call, 1); opts != nil {
-			return checkOptionsMap(srcName, call, 1, "option", opts)
+			return checkOptionsMap(srcName, call, 1, "option", opts, isCustomTypeFn)
 		}
 	case "wrap":
 		base, _ := parser.SplitGeneric(call.Receiver)

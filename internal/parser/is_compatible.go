@@ -123,6 +123,39 @@ func IsCompatible(got, expected string) bool {
 	return false
 }
 
+
+// IsCompatibleWithTypes checks whether got satisfies expected, using an
+// optional predicate to recognize user-defined custom types as compatible
+// with "thing" and "typed".
+func IsCompatibleWithTypes(got, expected string, isCustomType func(name string) bool) bool {
+	if IsCompatible(got, expected) {
+		return true
+	}
+	if isCustomType == nil {
+		return false
+	}
+	if members, ok := UnwrapUnion(expected); ok {
+		for _, m := range members {
+			if IsCompatibleWithTypes(got, m, isCustomType) {
+				return true
+			}
+		}
+		return false
+	}
+	if gotMembers, ok := UnwrapUnion(got); ok {
+		for _, gm := range gotMembers {
+			if !IsCompatibleWithTypes(gm, expected, isCustomType) {
+				return false
+			}
+		}
+		return true
+	}
+	if (expected == "thing" || expected == "typed") && isCustomType(got) {
+		return true
+	}
+	return false
+}
+
 func isParenUnion(s string) bool {
 	if len(s) < 2 || s[0] != '(' || s[len(s)-1] != ')' {
 		return false

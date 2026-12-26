@@ -110,6 +110,7 @@ type Parser struct {
 	returnTypeFn       func(name string) string
 	methodReturnTypeFn func(recv, name string) string
 	propTypeFn         func(recv, prop string) string
+	isCustomTypeFn     func(name string) bool
 	rootType           string
 	inFuture           int
 	closureDefaults    []string
@@ -161,6 +162,7 @@ type Options struct {
 	ReturnTypeFn       func(name string) string
 	MethodReturnTypeFn func(recv, name string) string
 	PropTypeFn         func(recv, prop string) string
+	IsCustomTypeFn     func(name string) bool
 	ExpectedReturn     string
 	InitialVars        map[string]string
 	Modules            map[string]bool
@@ -177,6 +179,7 @@ func ParseWithOptions(src string, opts Options) (*Parser, error) {
 		returnTypeFn:       opts.ReturnTypeFn,
 		methodReturnTypeFn: opts.MethodReturnTypeFn,
 		propTypeFn:         opts.PropTypeFn,
+		isCustomTypeFn:     opts.IsCustomTypeFn,
 		rootType:           opts.RootType,
 		closureDefaults:    opts.ClosureDefaults,
 		modules:            opts.Modules,

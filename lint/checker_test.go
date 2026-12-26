@@ -5110,3 +5110,384 @@ func TestCheckBinOp_LogicalAndEquality(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_SetTypeClosureMethods(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "closure literal field can be called as method",
+			code: `
+set_type('Request', {
+	user_id: 'int',
+	fun: |r| nil,
+});
+
+Request{}.fun();
+`,
+		},
+		{
+			name: "zero-arg closure literal field can be called",
+			code: `
+set_type('Request', {
+	ping: || 'pong',
+});
+
+Request{}.ping();
+`,
+		},
+		{
+			name: "typed closure literal with return hint accepts matching arg",
+			code: `
+set_type('Request', {
+	calc: |this, a: str| -> (int) { 1 },
+});
+
+Request{}.calc('hello');
+`,
+		},
+		{
+			name: "typed closure literal rejects wrong argument type",
+			code: `
+set_type('Request', {
+	calc: |this, a: str| -> (int) { 1 },
+});
+
+Request{}.calc(123);
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "str",
+		},
+		{
+			name: "unknown method on type with closure literal still fails",
+			code: `
+set_type('Request', {
+	fun: |r| nil,
+});
+
+Request{}.nope();
+`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'nope' on type 'Request'",
+		},
+		{
+			name: "non-closure field is still not callable",
+			code: `
+set_type('Request', {
+	user_id: 'int',
+});
+
+Request{}.user_id();
+`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'user_id' on type 'Request'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_SetEnumTemplateStringClosure(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "enum closure with template string followed by value member",
+			code: `
+set_enum('Status', {
+	fmt: |s| ` + "`<{123}>`" + `,
+	OK: 1,
+	ERR: 2,
+});
+`,
+		},
+		{
+			name: "enum closure with template string followed by another method",
+			code: `
+set_enum('Status', {
+	fmt: |s| ` + "`<{123}>`" + `,
+	test: |s| nil,
+	OK: 1,
+});
+`,
+		},
+		{
+			name: "enum value type mismatch after template string closure still caught",
+			code: `
+set_enum('Status', {
+	fmt: |s| ` + "`<{123}>`" + `,
+	OK: 1,
+	BAD: 'nope',
+});
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "must all have the same type",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_ThingGenericGet(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "thing<A>.get() resolves value type for chained assign",
+			code: `
+set_type('A', {name: 'str'});
+set_type('B', {
+	x: 'thing<A>',
+});
+
+B{}.x.get('a').assign({
+	name: 'iris',
+});
+`,
+		},
+		{
+			name: "thing<A>.get() rejects unknown method on A",
+			code: `
+set_type('A', {name: 'str'});
+set_type('B', {
+	x: 'thing<A>',
+});
+
+B{}.x.get('a').nope();
+`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'nope' on type '(A | any)'",
+		},
+		{
+			name: "thing<A>.get() allows calling custom method defined on A",
+			code: `
+set_type('A', {
+	name: 'str',
+	greet: |this| this.name,
+});
+set_type('B', {
+	x: 'thing<A>',
+});
+
+B{}.x.get('a').greet();
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_NormalRootThingAssign(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Root = &schema.Root{
+		Kind: "thing",
+		Keys: map[string]string{
+			"count": "int",
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "assign new property on normal root thing is allowed",
+			code: `.t = 5;`,
+		},
+		{
+			name:     "read unknown property on normal root thing is rejected",
+			code:     `.t;`,
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "unknown property 't' on root thing",
+		},
+		{
+			name:     "assign wrong type to known property on normal root thing is rejected",
+			code:     `.count = 'nope';`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "cannot assign str to property 'count' (expected int) on root thing",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Root = &schema.Root{
+				Kind: "thing",
+				Keys: map[string]string{
+					"count": "int",
+				},
+			}
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_ClosureCalls(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "call untyped closure parameter inside new_procedure",
+			code: `
+new_procedure('t', |cb| {
+	cb(1);
+});
+`,
+		},
+		{
+			name: "recursive closure variable",
+			code: `
+x = |a| a < 10 ? x(a+1) : a;
+x(5);
+`,
+		},
+		{
+			name:     "genuinely unknown function is still rejected",
+			code:     `nope(1);`,
+			wantCode: CodeUnknownFunction,
+			wantMsg:  "unknown function 'nope'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_CustomTypeCompat(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "custom type matches (thing | typed) in set.has",
+			code: `
+t = set();
+set_type('T', {name: 'str'});
+t.has(T{});
+`,
+		},
+		{
+			name: "non-thing type is still rejected in set.has",
+			code: `
+t = set();
+t.has(42);
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (thing | typed), got int",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

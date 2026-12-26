@@ -1,11 +1,2 @@
-pattern = "test";
-regex(pattern, "a" || "");  // <- still returns as bool?  /test/bla.ti:2:1: 'regex' argument 2 (flags): expected str, got bool
-
-
-// room = room();
-// room.emit(0);  // <- this is NOT allowed,
-// room.emit("ok"); //  <- this is allowed.
-// room.emit(0, "event"); // <- this is allowed, but i want an info it is not recoomended
-// room.emit(0, "event");  // <- this is allowed, but i want an info it is not recoomended
-// room.emit(0, 0, "event"); //  <- this is allowed, but i want an info it is not recoomended
-// room.emit(0, 0, 0, "event"); // <- this is NOT allowed, but i want an info it is not recoomended
+t = thing(2);
+t.test();  // ./test/bla.ti:2:3: unknown method 'test' on type '(thing | typed)' [unknown-method]

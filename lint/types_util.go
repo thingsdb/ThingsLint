@@ -30,6 +30,10 @@ func substituteGeneric(recv, ret string) string {
 				ret = replaceTypeParam(ret, "V", args[1])
 			}
 		}
+	case "thing":
+		if len(args) == 1 && args[0] != "" {
+			ret = replaceTypeParam(ret, "V", args[0])
+		}
 	}
 	return ret
 }
