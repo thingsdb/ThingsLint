@@ -92,23 +92,7 @@ CGO_ENABLED=0 go build -trimpath -o tilint ./cmd/tilint
 ## Build for release
 
 ```bash
-VERSION=0.1.0
-
-for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
-  GOOS=${target%/*}mkdir bin
-  GOARCH=${target#*/}
-  dir="bin/${GOOS}-${GOARCH}"
-  mkdir -p "$dir"
-  GOOS="$GOOS" GOARCH="$GOARCH" CGO_ENABLED=0 go build -trimpath -o "$dir/tilint" ./cmd/tilint
-  tar -zcf "bin/tilint-${GOOS}-${GOARCH}-${VERSION}.tar.gz" -C "$dir" tilint
-done
-
-for arch in amd64 arm64; do
-  dir="bin/windows-${arch}"
-  mkdir -p "$dir"
-  GOOS=windows GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$dir/tilint.exe" ./cmd/tilint
-  tar -zcf "bin/tilint-windows-${arch}-${VERSION}.tar.gz" -C "$dir" tilint.exe
-done
+make release VERSION=v0.1.0
 ```
 
 ## Update
