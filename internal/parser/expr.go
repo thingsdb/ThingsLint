@@ -232,8 +232,16 @@ func (p *Parser) parseIdent() string {
 			Args:     args,
 			InFuture: p.inFuture > 0,
 		})
-		if hasAssert && p.lookupVar(assertGuard.varName) != "" {
-			p.setVar(assertGuard.varName, joinUnion(assertGuard.stripTypes))
+		if hasAssert {
+			if orig := p.lookupVar(assertGuard.varName); orig != "" {
+				if assertGuard.negated {
+					if assertGuard.exactMatch {
+						p.setVar(assertGuard.varName, stripFromUnion(orig, assertGuard.stripTypes))
+					}
+				} else {
+					p.setVar(assertGuard.varName, joinUnion(assertGuard.stripTypes))
+				}
+			}
 		}
 		if ident.Literal == "try" {
 			return tryReturnType(args)

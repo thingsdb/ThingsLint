@@ -5974,6 +5974,28 @@ assert(is_str(z));
 P{}.name = z;
 `,
 		},
+		{
+			name: "assert(!is_nil(z)) strips nil from union",
+			code: `
+set_type('P', {name: 'str'});
+d = datetime();
+z = d.zone();
+assert(!is_nil(z));
+P{}.name = z;
+`,
+		},
+		{
+			name: "assert(!is_str(z)) strips str from union leaving nil",
+			code: `
+set_type('P', {name: 'str'});
+d = datetime();
+z = d.zone();
+assert(!is_str(z));
+P{}.name = z;
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "cannot assign nil to property 'name' (expected str) on type 'P'",
+		},
 	}
 
 	for _, tc := range tests {

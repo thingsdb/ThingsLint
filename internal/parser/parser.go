@@ -383,7 +383,7 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 			p.peekAt(off+3).Kind == lexer.LParen &&
 			p.peekAt(off+4).Kind == lexer.Ident &&
 			p.peekAt(off+5).Kind == lexer.RParen &&
-			p.peekAt(off+6).Kind == lexer.RParen {
+			isGuardEnd(p.peekAt(off+6).Kind) {
 			return typeNarrowing{
 				varName:    p.peekAt(off + 4).Literal,
 				stripTypes: []string{strings.Trim(fn.Literal, `'"`)},
@@ -405,7 +405,7 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 			p.peekAt(off+3).Kind == lexer.RParen &&
 			(p.peekAt(off+4).Kind == lexer.Eq || p.peekAt(off+4).Kind == lexer.NotEq) &&
 			p.peekAt(off+5).Kind == lexer.String &&
-			p.peekAt(off+6).Kind == lexer.RParen {
+			isGuardEnd(p.peekAt(off+6).Kind) {
 			return typeNarrowing{
 				varName:    p.peekAt(off + 2).Literal,
 				stripTypes: []string{strings.Trim(p.peekAt(off+5).Literal, `'"`)},
@@ -426,7 +426,7 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 		return typeNarrowing{}, false
 	}
 	// Make sure the guard is the entire condition, not `is_nil(x) || ...`
-	if p.peekAt(off+4).Kind != lexer.RParen {
+	if !isGuardEnd(p.peekAt(off + 4).Kind) { // <-- changed from: p.peekAt(off+4).Kind != lexer.RParen
 		return typeNarrowing{}, false
 	}
 
@@ -436,6 +436,10 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 		negated:    negated,
 		exactMatch: guardType.exactMatch,
 	}, true
+}
+
+func isGuardEnd(k lexer.Kind) bool {
+	return k == lexer.RParen || k == lexer.Comma
 }
 
 func (p *Parser) peekTypeAssert() (typeNarrowing, bool) {
