@@ -1537,7 +1537,7 @@ func TestCheckAll_UnionMethodLookup(t *testing.T) {
 				"len": {
 					Returns: "int",
 					Params: []schema.Param{
-						{Name: "this", Type: "(int | float | str | bytes | thing | typed)"},
+						{Name: "this", Type: "(int | float | str | bytes)"},
 					},
 				},
 			},
@@ -1555,7 +1555,7 @@ func TestCheckAll_UnionMethodLookup(t *testing.T) {
 			name:     "unknown method on all union members",
 			code:     `|this| -> (int) { this.nope(); }`,
 			wantCode: CodeUnknownMethod,
-			wantMsg:  "unknown method 'nope' on type '(int | float | str | bytes | thing | typed)'",
+			wantMsg:  "unknown method 'nope' on type '(int | float | str | bytes)'",
 		},
 	}
 
@@ -5475,6 +5475,254 @@ t.has(42);
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_DynamicThingAndTypedMethods(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "thing(2) allows arbitrary method on (thing | typed)",
+			code: `
+t = thing(2);
+t.test();
+`,
+		},
+		{
+			name: "pure (any) allows arbitrary method",
+			code: `
+set_type('T', {
+	x: || {
+		wse();
+	},
+});
+T{}.x().some();
+`,
+		},
+		{
+			name: "built-in typed method id() works on custom type",
+			code: `
+set_type('T', {name: 'str'});
+T{}.id();
+`,
+		},
+		{
+			name: "unknown method on known custom type union (A | any) is still caught",
+			code: `
+set_type('A', {name: 'str'});
+set_type('B', {x: 'thing<A>'});
+B{}.x.get('a').nope();
+`,
+			wantCode: CodeUnknownMethod,
+			wantMsg:  "unknown method 'nope' on type '(A | any)'",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_UntypedListPush(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "untyped list allows push with any type",
+			code: `
+a = [];
+a.push(1);
+`,
+		},
+		{
+			name: "typed list still rejects mismatched push",
+			code: `
+set_type('T', {items: '[str]'});
+T{}.items.push(1);
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected str, got int",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_AnonymousTypeLiteral(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "map_wrap accepts anonymous type literal",
+			code: `
+arr = [{}];
+arr.map_wrap(&{
+	id: '#',
+	push_tokens: '[str]',
+});
+`,
+		},
+		{
+			name: "map_wrap rejects plain thing literal",
+			code: `
+arr = [{}];
+arr.map_wrap({
+	id: '#',
+});
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "expected (str | anonymous), got",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_ThingIDStorageNarrowing(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "fresh thing literal id is nil (cannot assign to int)",
+			code: `
+t = {};
+id = t.id();
+n = id + 1;
+`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `nil` and `int`",
+		},
+		{
+			name: "thing loaded by id has int id",
+			code: `
+t = thing(123);
+id = t.id();
+n = id + 1;
+`,
+		},
+		{
+			name: "fresh thing becomes stored after assigning to root property",
+			code: `
+t = {};
+.x = t;
+id = t.id();
+n = id + 1;
+`,
+		},
+		{
+			name: "fresh typed instance id is nil before storing",
+			code: `
+c = Container{};
+id = c.id();
+n = id + 1;
+`,
+			wantCode: CodeInvalidBinOp,
+			wantMsg:  "`+` not supported between `nil` and `int`",
+		},
+		{
+			name: "typed instance loaded by id has int id",
+			code: `
+c = Container(42);
+id = c.id();
+n = id + 1;
+`,
+		},
+		{
+			name: "unknown parameter keeps (nil | int) id",
+			code: `
+need_int = |n: int| n;
+fn = |t: thing| {
+	return need_int(t.id());
+};
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "nil",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Types["Container"] = &schema.TypeDef{
+				Kind:   "type",
+				Fields: map[string]string{"name": "str"},
+			}
 			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
 			if tc.wantCode == "" {
 				if len(diags) != 0 {

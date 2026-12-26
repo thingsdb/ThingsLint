@@ -120,8 +120,7 @@ func (p *Parser) parsePrimary() string {
 	case lexer.Ident:
 		return p.parseIdent()
 	case lexer.AnoStart:
-		p.parseThingLiteral()
-		return "thing"
+		return p.parseThingLiteral()
 	case lexer.LBrace:
 		// Empty {} or { key: value } is a thing/dict literal, not a block.
 		if p.peekNext().Kind == lexer.RBrace ||
@@ -142,6 +141,7 @@ func (p *Parser) parsePrimary() string {
 		if recv == "" {
 			recv = p.rootType
 		}
+		p.lastStorage = StorageStored
 		return p.parseChain(recv, true)
 	case lexer.Pipe, lexer.Or:
 		return p.parseClosure()
@@ -209,8 +209,19 @@ func (p *Parser) parseIdent() string {
 			return typeAllReturnType(args)
 		}
 		if p.returnTypeFn != nil {
-			return p.returnTypeFn(ident.Literal)
+			ret := p.returnTypeFn(ident.Literal)
+			if ident.Literal == "thing" || ret == ident.Literal {
+				if len(args) > 0 {
+					p.lastStorage = StorageStored
+				} else {
+					p.lastStorage = StorageUnstored
+				}
+			} else {
+				p.lastStorage = StorageUnknown
+			}
+			return ret
 		}
+		p.lastStorage = StorageUnknown
 		return ""
 	}
 	if isAssign(p.peek().Kind) {
@@ -219,12 +230,14 @@ func (p *Parser) parseIdent() string {
 			(p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or) {
 			p.setVar(ident.Literal, "closure")
 		}
+		p.lastStorage = StorageUnknown
 		typ := p.parseStatement()
 		if op.Kind == lexer.Assign {
 			if typ == "" {
 				typ = "any"
 			}
 			p.setVar(ident.Literal, typ)
+			p.setStorage(ident.Literal, p.lastStorage)
 		}
 		return typ
 	}
@@ -237,15 +250,19 @@ func (p *Parser) parseIdent() string {
 			Keys:       keys,
 			ReturnType: retype,
 		})
+		p.lastStorage = StorageUnstored
 		return ident.Literal
 	}
 	if typ := p.lookupVar(ident.Literal); typ != "" {
+		p.lastStorage = p.lookupStorage(ident.Literal)
 		return typ
 	}
 	if p.modules[ident.Literal] {
+		p.lastStorage = StorageUnknown
 		return "module:" + ident.Literal
 	}
 	if p.modules[ident.Literal] || p.StubModules[ident.Literal] {
+		p.lastStorage = StorageUnknown
 		return "module:" + ident.Literal
 	}
 	p.UnknownVars = append(p.UnknownVars, UnknownVar{
@@ -354,7 +371,9 @@ func (p *Parser) parseIndex() (isSlice bool, idx int) {
 }
 
 func (p *Parser) parseChain(recv string, isChained bool) string {
-
+	if !isChained && recv == "$root" {
+		p.lastStorage = StorageStored
+	}
 	for p.match(lexer.Dot, lexer.DotDot) {
 		var ident lexer.Token
 		var ok bool
@@ -364,6 +383,7 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 		} else {
 			ident, ok = p.expect(lexer.Ident, "expected property or method name")
 		}
+		recvStorage := p.lastStorage
 		if p.peek().Kind == lexer.LParen {
 			inferred := closureParamDefaults(recv, ident.Literal)
 			args, hasBang := p.parseCall(inferred)
@@ -380,13 +400,29 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 					InFuture:  p.inFuture > 0,
 					IsChained: isChained,
 				})
-				if narrowed := narrowMethodReturn(recv, ident.Literal, args); narrowed != "" {
-					recv = narrowed
-				} else if p.methodReturnTypeFn != nil && recv != "" {
-					recv = p.methodReturnTypeFn(recv, ident.Literal)
+				if ident.Literal == "id" && len(args) == 0 && recvStorage != StorageUnknown {
+					if recvStorage == StorageStored {
+						recv = "int"
+					} else {
+						recv = "nil"
+					}
 				} else {
-					recv = ""
+					if recvStorage == StorageStored && (ident.Literal == "add" || ident.Literal == "push" || ident.Literal == "set") {
+						for _, arg := range args {
+							if arg.Literal != "" {
+								p.setStorage(arg.Literal, StorageStored)
+							}
+						}
+					}
+					if narrowed := narrowMethodReturn(recv, ident.Literal, args); narrowed != "" {
+						recv = narrowed
+					} else if p.methodReturnTypeFn != nil && recv != "" {
+						recv = p.methodReturnTypeFn(recv, ident.Literal)
+					} else {
+						recv = ""
+					}
 				}
+				p.lastStorage = StorageUnknown
 			} else {
 				recv = ""
 			}
@@ -404,10 +440,21 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 				})
 			}
 			p.advance()
+			var rhsVar string
+			if p.peek().Kind == lexer.Ident {
+				next := p.peekAt(1).Kind
+				if next == lexer.Semi || next == lexer.Comma || next == lexer.RBrace || next == lexer.EOF {
+					rhsVar = p.peek().Literal
+				}
+			}
 			valType := p.parseStatement()
+			if rhsVar != "" && recvStorage == StorageStored {
+				p.setStorage(rhsVar, StorageStored)
+			}
 			if idx >= 0 {
 				p.Props[idx].ValueType = valType
 			}
+			p.lastStorage = StorageUnknown
 			return ""
 		} else {
 			if ok && recv != "" {
@@ -424,6 +471,10 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 				}
 			} else {
 				recv = ""
+			}
+			// Reading a property from a stored thing yields a stored value.
+			if recvStorage != StorageStored {
+				p.lastStorage = StorageUnknown
 			}
 			isChained = true
 		}
@@ -490,6 +541,8 @@ func (p *Parser) parseArray() string {
 }
 
 func (p *Parser) parseThingLiteral() string {
+	isAnon := p.peek().Kind == lexer.AnoStart
+	p.lastStorage = StorageUnstored
 	p.advance() // '{' or '&{'
 	var fields []string
 	if p.peek().Kind != lexer.RBrace {
@@ -497,7 +550,7 @@ func (p *Parser) parseThingLiteral() string {
 			keyTok, _ := p.expect(lexer.Ident, "expected key name")
 			p.expect(lexer.Colon, "expected ':' after key name")
 			valType := "any"
-			if p.peek().Kind != lexer.Comma {
+			if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
 				if t := p.parseStatement(); t != "" {
 					valType = t
 				}
@@ -514,6 +567,11 @@ func (p *Parser) parseThingLiteral() string {
 		}
 	}
 	p.expect(lexer.RBrace, "expected '}'")
+	if isAnon {
+		p.lastStorage = StorageUnknown
+		return "anonymous"
+	}
+	p.lastStorage = StorageUnstored
 	if len(fields) == 0 {
 		return "thing"
 	}
@@ -546,7 +604,7 @@ func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 		})
 	}
 	if p.match(lexer.Colon) {
-		if p.peek().Kind != lexer.Comma {
+		if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
 			p.parseStatement()
 		}
 		for p.match(lexer.Comma) {
@@ -561,7 +619,7 @@ func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 				})
 			}
 			p.expect(lexer.Colon, "expected ':' after field name")
-			if p.peek().Kind != lexer.Comma {
+			if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
 				p.parseStatement()
 			}
 		}

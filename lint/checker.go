@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	CodeUnsupportedSchema    = "unsupported-schema"
 	CodeSyntaxError          = "syntax-error"
 	CodeUnknownProperty      = "unknown-property"
 	CodeReadOnlyAssign       = "readonly-assign"
@@ -47,6 +48,13 @@ type Diagnostic struct {
 }
 
 func CheckAll(ifaces *schema.Interfaces, sources []schema.Source) []Diagnostic {
+	if ifaces != nil && ifaces.Schema != 0 && ifaces.Schema != schema.SupportedSchemaVersion {
+		return []Diagnostic{{
+			Code:    CodeUnsupportedSchema,
+			Message: fmt.Sprintf("unsupported schema version %d (expected %d)", ifaces.Schema, schema.SupportedSchemaVersion),
+		}}
+	}
+
 	var diags []Diagnostic
 	for _, src := range sources {
 		shadow := cloneInterfaces(ifaces)

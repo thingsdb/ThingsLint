@@ -89,6 +89,14 @@ type Regex struct {
 	Col     int
 }
 
+type StorageState uint8
+
+const (
+	StorageUnknown  StorageState = iota // .id() -> (nil | int)
+	StorageUnstored                     // .id() -> nil
+	StorageStored                       // .id() -> int
+)
+
 func (e Error) String() string {
 	return fmt.Sprintf("%d:%d: %s", e.Line, e.Col, e.Message)
 }
@@ -106,6 +114,8 @@ type Parser struct {
 	StubModules        map[string]bool
 	Regexes            []Regex
 	scopes             []map[string]string
+	storageScopes      []map[string]StorageState
+	lastStorage        StorageState
 	returnStack        []string
 	returnTypeFn       func(name string) string
 	methodReturnTypeFn func(recv, name string) string
@@ -120,9 +130,10 @@ type Parser struct {
 func ParseWithTypes(src string, returnTypeFn func(name string) string) (*Parser, error) {
 	toks, err := lexer.Tokenize(src)
 	p := &Parser{
-		toks:         toks,
-		scopes:       []map[string]string{{}}, // root scope
-		returnTypeFn: returnTypeFn,
+		toks:          toks,
+		scopes:        []map[string]string{{}}, // root scope
+		storageScopes: []map[string]StorageState{{}},
+		returnTypeFn:  returnTypeFn,
 	}
 	if err != nil {
 		if len(toks) > 0 {
@@ -144,6 +155,7 @@ func ParseWithMethodTypes(
 	p := &Parser{
 		toks:               toks,
 		scopes:             []map[string]string{{}},
+		storageScopes:      []map[string]StorageState{{}},
 		returnTypeFn:       returnTypeFn,
 		methodReturnTypeFn: methodReturnTypeFn,
 	}
@@ -174,8 +186,10 @@ type Options struct {
 func ParseWithOptions(src string, opts Options) (*Parser, error) {
 	toks, err := lexer.Tokenize(src)
 	p := &Parser{
-		toks:               toks,
-		scopes:             []map[string]string{{}},
+		toks:          toks,
+		scopes:        []map[string]string{{}},
+		storageScopes: []map[string]StorageState{{}},
+
 		returnTypeFn:       opts.ReturnTypeFn,
 		methodReturnTypeFn: opts.MethodReturnTypeFn,
 		propTypeFn:         opts.PropTypeFn,
@@ -204,11 +218,15 @@ func ParseWithOptions(src string, opts Options) (*Parser, error) {
 
 func (p *Parser) pushScope() {
 	p.scopes = append(p.scopes, map[string]string{})
+	p.storageScopes = append(p.storageScopes, map[string]StorageState{})
 }
 
 func (p *Parser) popScope() {
 	if len(p.scopes) > 1 {
 		p.scopes = p.scopes[:len(p.scopes)-1]
+	}
+	if len(p.storageScopes) > 1 {
+		p.storageScopes = p.storageScopes[:len(p.storageScopes)-1]
 	}
 }
 
@@ -226,6 +244,22 @@ func (p *Parser) lookupVar(name string) string {
 		}
 	}
 	return ""
+}
+
+func (p *Parser) setStorage(name string, state StorageState) {
+	if name == "" || len(p.storageScopes) == 0 {
+		return
+	}
+	p.storageScopes[len(p.storageScopes)-1][name] = state
+}
+
+func (p *Parser) lookupStorage(name string) StorageState {
+	for i := len(p.storageScopes) - 1; i >= 0; i-- {
+		if state, ok := p.storageScopes[i][name]; ok {
+			return state
+		}
+	}
+	return StorageUnknown
 }
 
 func (p *Parser) peek() lexer.Token {

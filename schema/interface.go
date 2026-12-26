@@ -1,6 +1,9 @@
 package schema
 
+const SupportedSchemaVersion = 1
+
 type Interfaces struct {
+	Schema     uint8                 `msgpack:"schema"`
 	Version    string                `msgpack:"version"`
 	Scope      string                `msgpack:"scope"`
 	Root       *Root                 `msgpack:"root,omitempty"`

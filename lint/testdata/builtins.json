@@ -91,7 +91,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "auth_err": {
         "kind": "builtin_function",
@@ -103,7 +103,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "bad_data_err": {
         "kind": "builtin_function",
@@ -115,7 +115,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "base64_decode": {
         "kind": "builtin_function",
@@ -173,7 +173,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "ceil": {
         "kind": "builtin_function",
@@ -445,7 +445,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "fut": {
         "kind": "builtin_function",
@@ -1033,7 +1033,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "max_quota_err": {
         "kind": "builtin_function",
@@ -1045,7 +1045,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "mod_enum": {
         "kind": "builtin_function",
@@ -1194,7 +1194,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "now": {
         "kind": "builtin_function",
@@ -1224,7 +1224,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "operation_err": {
         "kind": "builtin_function",
@@ -1236,7 +1236,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "overflow_err": {
         "kind": "builtin_function",
@@ -1248,7 +1248,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "pack": {
         "kind": "builtin_function",
@@ -1311,7 +1311,7 @@
           {
             "name": "err",
             "optional": true,
-            "type": "error"
+            "type": "(error | str)"
           }
         ],
         "returns": "error"
@@ -1615,7 +1615,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "tan": {
         "kind": "builtin_function",
@@ -1634,7 +1634,7 @@
         "params": [
           {
             "name": "id_or_start",
-            "type": "(int | datetime)"
+            "type": "(int | datetime | timeval)"
           },
           {
             "name": "closure",
@@ -1818,7 +1818,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "type_info": {
         "kind": "builtin_function",
@@ -1859,7 +1859,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       },
       "wse": {
         "kind": "builtin_function",
@@ -1884,7 +1884,7 @@
             "type": "str"
           }
         ],
-        "returns": "nil"
+        "returns": "error"
       }
     },
     "types": {
@@ -2449,7 +2449,7 @@
             "params": [
               {
                 "name": "item",
-                "type": "T"
+                "type": "any"
               }
             ],
             "returns": "self",
@@ -2630,7 +2630,7 @@
               {
                 "name": "type",
                 "optional": true,
-                "type": "str"
+                "type": "(str | anonymous)"
               }
             ],
             "returns": "list<wrap<T:typed>>"
@@ -3075,7 +3075,7 @@
               {
                 "name": "type",
                 "optional": true,
-                "type": "str"
+                "type": "(str | anonymous)"
               }
             ],
             "returns": "list<wrap<T:typed>>"
@@ -3722,7 +3722,7 @@
               {
                 "name": "type",
                 "optional": true,
-                "type": "str"
+                "type": "(str | anonymous)"
               }
             ],
             "returns": "wrap<self:typed>"
@@ -4076,7 +4076,7 @@
               {
                 "name": "type",
                 "optional": true,
-                "type": "str"
+                "type": "(str | anonymous)"
               }
             ],
             "returns": "list<wrap<T:typed>>"
@@ -4393,7 +4393,7 @@
               {
                 "name": "type",
                 "optional": true,
-                "type": "str"
+                "type": "(str | anonymous)"
               }
             ],
             "returns": "wrap<self:typed>"
@@ -4421,6 +4421,7 @@
       }
     }
   },
+  "schema": 1,
   "scope": "@collection:stuff",
-  "version": "1.16.0-alpha4+debug"
+  "version": "1.16.0-alpha5+debug"
 }

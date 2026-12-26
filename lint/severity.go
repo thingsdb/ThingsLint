@@ -10,6 +10,7 @@ const (
 
 var defaultSeverities = map[string]Severity{
 	// Errors — will fail or behave incorrectly in ThingsDB
+	CodeUnsupportedSchema:    SeverityError,
 	CodeSyntaxError:          SeverityError,
 	CodeUnknownProperty:      SeverityError,
 	CodeReadOnlyAssign:       SeverityError,

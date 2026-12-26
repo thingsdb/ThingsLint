@@ -422,14 +422,14 @@ func TestParse_ThingLiteralsAndShorthand(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "shorthand only with required comma",
+			name:    "shorthand only with comma",
 			code:    `y = 1; arr = [{ y:, }];`,
 			wantErr: false,
 		},
 		{
-			name:    "shorthand without comma is rejected",
+			name:    "shorthand without comma",
 			code:    `arr = [{ y: }];`,
-			wantErr: true,
+			wantErr: false,
 		},
 		{
 			name:    "typed instantiation shorthand with comma is valid",
@@ -437,9 +437,9 @@ func TestParse_ThingLiteralsAndShorthand(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "typed instantiation shorthand without comma is rejected",
+			name:    "typed instantiation shorthand with comma is valid",
 			code:    `T{ y: };`,
-			wantErr: true,
+			wantErr: false,
 		},
 		{
 			name: "regular block still parses as block",

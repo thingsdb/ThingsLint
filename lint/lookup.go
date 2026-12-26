@@ -78,7 +78,7 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 		}
 		if ifaces.Types != nil {
 			if typ, ok := ifaces.Types[base]; ok {
-				// Built-in "typed" methods win over custom methods on the type.
+				// Built-in "typed" methods win over custom methods and fields on the type.
 				if ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
 					if bt, ok := ifaces.Builtins.Types["typed"]; ok && bt.Methods != nil {
 						if m, ok := bt.Methods[call.Name]; ok {
@@ -108,6 +108,18 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 					}
 				}
 			}
+		}
+		// Plain "thing" or unknown "typed" allows arbitrary dynamic methods,
+		// with built-in methods having already taken precedence above.
+		if base == "thing" || base == "typed" {
+			return &schema.Callable{
+				Kind:    "method",
+				Name:    call.Name,
+				Returns: "any",
+				Params: []schema.Param{
+					{Name: "args", Type: "any", Optional: true, Variadic: true},
+				},
+			}, true
 		}
 		if ifaces.Enums != nil {
 			if en, ok := ifaces.Enums[base]; ok {

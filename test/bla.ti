@@ -1,2 +1,0 @@
-t = thing(2);
-t.test();  // ./test/bla.ti:2:3: unknown method 'test' on type '(thing | typed)' [unknown-method]

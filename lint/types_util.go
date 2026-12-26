@@ -16,23 +16,31 @@ func substituteGeneric(recv, ret string) string {
 	case "list":
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "T", args[0])
+		} else {
+			ret = replaceTypeParam(ret, "T", "any")
 		}
 	case "set":
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "T", args[0])
+		} else {
+			ret = replaceTypeParam(ret, "T", "any")
 		}
 	case "dict":
-		if len(args) == 2 {
-			if args[0] != "" {
-				ret = replaceTypeParam(ret, "K", args[0])
-			}
-			if args[1] != "" {
-				ret = replaceTypeParam(ret, "V", args[1])
-			}
+		if len(args) == 2 && args[0] != "" {
+			ret = replaceTypeParam(ret, "K", args[0])
+		} else {
+			ret = replaceTypeParam(ret, "K", "any")
+		}
+		if len(args) == 2 && args[1] != "" {
+			ret = replaceTypeParam(ret, "V", args[1])
+		} else {
+			ret = replaceTypeParam(ret, "V", "any")
 		}
 	case "thing":
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "V", args[0])
+		} else {
+			ret = replaceTypeParam(ret, "V", "any")
 		}
 	}
 	return ret
