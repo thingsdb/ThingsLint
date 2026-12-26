@@ -85,7 +85,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 						Source:  srcName,
 						Line:    call.Line,
 						Col:     call.Col,
-						Message: fmt.Sprintf("'emit' argument 3 (event): expected str, got %s", third),
+						Message: fmt.Sprintf("'emit' argument 3 (event): expected str, got %s", formatType(third)),
 					}}
 				}
 			} else if second != "" && !parser.IsCompatible(second, "str") {
@@ -94,7 +94,7 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 					Source:  srcName,
 					Line:    call.Line,
 					Col:     call.Col,
-					Message: fmt.Sprintf("'emit' argument 2 (event_or_flags): expected (str | int), got %s", second),
+					Message: fmt.Sprintf("'emit' argument 2 (event_or_flags): expected (str | int), got %s", formatType(second)),
 				}}
 			}
 		}

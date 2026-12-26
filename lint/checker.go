@@ -251,7 +251,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Source:  src.Name,
 					Line:    prop.Line,
 					Col:     prop.Col,
-					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on root thing", prop.ValueType, prop.Name, propType),
+					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on root thing", formatType(prop.ValueType), prop.Name, formatType(propType)),
 				})
 			}
 			continue
@@ -302,7 +302,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Source:  src.Name,
 					Line:    prop.Line,
 					Col:     prop.Col,
-					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", prop.ValueType, prop.Name, propType, prop.Receiver),
+					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", formatType(prop.ValueType), prop.Name, formatType(propType), prop.Receiver),
 				})
 			}
 		}
@@ -326,7 +326,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				Source:  src.Name,
 				Line:    rc.Line,
 				Col:     rc.Col,
-				Message: fmt.Sprintf("closure return type mismatch: expected %s, got %s", rc.Expected, rc.Got),
+				Message: fmt.Sprintf("closure return type mismatch: expected %s, got %s", rc.Expected, formatType(rc.Got)),
 			})
 		}
 	}
@@ -384,7 +384,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
-								Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", k.ValueType, k.Name, expected, inst.Name),
+								Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", formatType(k.ValueType), k.Name, formatType(expected), inst.Name),
 							})
 						}
 					}
@@ -548,7 +548,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 						Line:   call.Line,
 						Col:    call.Col,
 						Message: fmt.Sprintf("'%s' argument %d (%s): expected %s, got %s",
-							call.Name, i+1, params[paramIdx].Name, expected, argType),
+							call.Name, i+1, params[paramIdx].Name, formatType(expected), formatType(argType)),
 					})
 				}
 			}
@@ -678,7 +678,7 @@ func checkOptionsMap(srcName string, call parser.Call, argIdx int, label string,
 				Source:  srcName,
 				Line:    call.Line,
 				Col:     call.Col,
-				Message: fmt.Sprintf("'%s' %s '%s' on %s: expected %s, got %s", call.Name, label, key, call.Receiver, expectedType, val),
+				Message: fmt.Sprintf("'%s' %s '%s' on %s: expected %s, got %s", call.Name, label, key, call.Receiver, formatType(expectedType), formatType(val)),
 			})
 		}
 	}

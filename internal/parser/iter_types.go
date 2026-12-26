@@ -28,6 +28,7 @@ func IterTypes(iterType string) (first, second string, ok bool) {
 			vals = append(vals, v)
 		}
 		slices.Sort(vals) // deterministic order across map iterations
+		vals = slices.Compact(vals)
 		return "str", joinUnion(vals), true
 	}
 

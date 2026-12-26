@@ -8,6 +8,14 @@ import (
 	"github.com/thingsdb/ThingsLint/schema"
 )
 
+func isInlineThingType(t string) bool {
+	s := strings.TrimSpace(t)
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}")
+}
+
 func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map[string]bool) (*schema.Callable, bool) {
 	if call.IsMethod {
 		if members, ok := parser.UnwrapUnion(call.Receiver); ok {
@@ -76,6 +84,13 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 				}
 			}
 		}
+		if isInlineThingType(base) && ifaces.Builtins != nil && ifaces.Builtins.Types != nil {
+			if bt, ok := ifaces.Builtins.Types["thing"]; ok && bt.Methods != nil {
+				if m, ok := bt.Methods[call.Name]; ok {
+					return m, true
+				}
+			}
+		}
 		if ifaces.Types != nil {
 			if typ, ok := ifaces.Types[base]; ok {
 				// Built-in "typed" methods win over custom methods and fields on the type.
@@ -137,6 +152,16 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 					}
 				}
 			}
+		}
+		if base == "thing" || base == "typed" || isInlineThingType(base) {
+			return &schema.Callable{
+				Kind:    "method",
+				Name:    call.Name,
+				Returns: "any",
+				Params: []schema.Param{
+					{Name: "args", Type: "any", Optional: true, Variadic: true},
+				},
+			}, true
 		}
 		return nil, false
 	}

@@ -6017,3 +6017,250 @@ P{}.name = z;
 		})
 	}
 }
+
+func TestCheckAll_AssertNotNilDottedPathInMap(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["T"] = &schema.TypeDef{
+		Name: "T",
+		Fields: map[string]string{
+			"x": "(thing | nil)",
+		},
+	}
+
+	tests := []struct {
+		name string
+		code string
+	}{
+		{
+			name: "temp variable narrowed with assert",
+			code: `
+arr = [T{}];
+set(arr.map(|t| {
+	x = t.x;
+	assert(!is_nil(x));
+	x;
+}));
+`,
+		},
+		{
+			name: "dotted path narrowed with assert",
+			code: `
+arr = [T{}];
+set(arr.map(|t| {
+	assert(!is_nil(t.x));
+	t.x;
+}));
+`,
+		},
+		{
+			name: "dotted path narrowed with assert and message",
+			code: `
+arr = [T{}];
+set(arr.map(|t| {
+	assert(!is_nil(t.x), 'x must not be nil');
+	t.x;
+}));
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if len(diags) != 0 {
+				t.Fatalf("expected no diagnostics, got %+v", diags)
+			}
+		})
+	}
+}
+
+func TestCheckAll_TypeAssertDottedPath(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["User"] = &schema.TypeDef{
+		Name: "User",
+		Fields: map[string]string{
+			"name": "str",
+		},
+	}
+	ifaces.Types["T"] = &schema.TypeDef{
+		Name: "T",
+		Fields: map[string]string{
+			"x": "(User | nil)",
+			"n": "(int | float | nil)",
+		},
+	}
+
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "single type narrows dotted path",
+			code: `
+t = T{};
+type_assert(t.x, 'User');
+name = t.x.name;
+`,
+		},
+		{
+			name: "single type with message narrows dotted path",
+			code: `
+t = T{};
+type_assert(t.x, 'User', 'expected User');
+name = t.x.name;
+`,
+		},
+		{
+			name: "list union narrows dotted path",
+			code: `
+t = T{};
+type_assert(t.n, ['int', 'float']);
+v = t.n + 1;
+`,
+		},
+		{
+			name:     "without type_assert nullable property is rejected",
+			code:     "t = T{}; set(t.x);",
+			wantCode: CodeTypeMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestPeekTypeAssert_ViaCheckAll(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["User"] = &schema.TypeDef{
+		Name:   "User",
+		Fields: map[string]string{"name": "str"},
+	}
+	ifaces.Types["T"] = &schema.TypeDef{
+		Name:   "T",
+		Fields: map[string]string{"x": "(User | nil)"},
+	}
+
+	diags := CheckAll(ifaces, []schema.Source{{
+		Name: "test.ti",
+		Code: "t = T{}; type_assert(t.x, 'User'); name = t.x.name;",
+	}})
+	if len(diags) != 0 {
+		t.Fatalf("expected no diagnostics, got %+v", diags)
+	}
+}
+
+func TestCheckAll_AssertIsNilDoesNotLeakIntoClosureParam(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types["Parent"] = &schema.TypeDef{
+		Name:   "Parent",
+		Fields: map[string]string{"id": "int"},
+	}
+	ifaces.Types["Condition"] = &schema.TypeDef{
+		Name:   "Condition",
+		Fields: map[string]string{"parent": "Parent"},
+	}
+	ifaces.Types["Asset"] = &schema.TypeDef{
+		Name:   "Asset",
+		Fields: map[string]string{"disabled_conditions": "set<Condition>"},
+	}
+	ifaces.Types["Container"] = &schema.TypeDef{
+		Name: "Container",
+		Fields: map[string]string{
+			"disabled_conditions": "set<Condition>",
+			"assets":              "list<Asset>",
+		},
+	}
+
+	tests := []struct {
+		name string
+		code string
+	}{
+		{
+			name: "closure param c shadows outer assert(is_nil(c))",
+			code: `
+fn = |this, from, target| {
+	c = this.disabled_conditions.find(|c| from.parent._isin(c.parent) && !target._isin(c.parent));
+	assert(is_nil(c), 'already used');
+	this.assets.each(|a| {
+		c = a.disabled_conditions.find(|c| from.parent._isin(c.parent) && !target._isin(c.parent));
+	});
+};
+`,
+		},
+		{
+			name: "nested find with uninferred receiver still does not inherit nil",
+			code: `
+fn = |this, from, target, items| {
+	c = this.disabled_conditions.find(|c| from.parent._isin(c.parent));
+	assert(is_nil(c), 'already used');
+	items.find(|c| c.parent.id > 0);
+};
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "bla.ti", Code: tc.code}})
+			for _, d := range diags {
+				if d.Code == CodeUnknownProperty {
+					t.Fatalf("unexpected %s diagnostic: %+v", d.Code, d)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_InlineThingGetMethod(t *testing.T) {
+	ifaces := testInterfaces()
+
+	tests := []struct {
+		name string
+		code string
+	}{
+		{
+			name: "inline thing literal allows get on missing key",
+			code: `
+m = {
+    a: 1,
+};
+
+x = m.get('b');
+`,
+		},
+		{
+			name: "inline thing literal allows get on existing key",
+			code: `
+m = {a: 1};
+x = m.get('a');
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{{Name: "bla.ti", Code: tc.code}})
+			for _, d := range diags {
+				if d.Code == CodeUnknownMethod {
+					t.Fatalf("unexpected %s diagnostic: %+v", d.Code, d)
+				}
+			}
+		})
+	}
+}

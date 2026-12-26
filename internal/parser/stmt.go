@@ -83,7 +83,7 @@ func (p *Parser) parseIf() {
 
 	var orig string
 	if hasGuard {
-		orig = p.lookupVar(guard.varName)
+		orig = p.lookupVarOrPath(guard.varName)
 	}
 	// then branch
 	if hasGuard && orig != "" {
@@ -98,7 +98,7 @@ func (p *Parser) parseIf() {
 		p.setVar(guard.varName, narrowed)
 		p.parseStatement()
 		// Only restore orig if the branch didn't reassign guard.varName.
-		if p.lookupVar(guard.varName) == narrowed {
+		if p.lookupVarOrPath(guard.varName) == narrowed {
 			p.setVar(guard.varName, orig)
 		}
 	} else {
@@ -116,7 +116,7 @@ func (p *Parser) parseIf() {
 			}
 			p.setVar(guard.varName, narrowed)
 			p.parseStatement()
-			if p.lookupVar(guard.varName) == narrowed {
+			if p.lookupVarOrPath(guard.varName) == narrowed {
 				p.setVar(guard.varName, orig)
 			}
 		} else {
@@ -257,9 +257,10 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, strin
 					}
 				} else if ok && paramIdx < len(defaults) && defaults[paramIdx] != "" {
 					pt = defaults[paramIdx]
-				} else if ok && p.lookupVar(param.Literal) != "" {
-					// Don't shadow an existing type (e.g. InitialVars["this"]) with "any".
-					pt = p.lookupVar(param.Literal)
+				} else if ok {
+					if prev := p.lookupVar(param.Literal); prev != "" && prev != "nil" {
+						pt = prev
+					}
 				}
 				if ok {
 					p.setVar(param.Literal, pt)

@@ -72,7 +72,7 @@ func (p *Parser) parseExpr(minPrec int) string {
 		var restoreVar, restoreType string
 
 		if hasGuard && (op.Kind == lexer.Or || op.Kind == lexer.And) {
-			if orig := p.lookupVar(guard.varName); orig != "" {
+			if orig := p.lookupVarOrPath(guard.varName); orig != "" {
 				// `||` runs RHS when LHS is false; `&&` runs RHS when LHS is true.
 				stripBranch := (op.Kind == lexer.Or && !guard.negated) || (op.Kind == lexer.And && guard.negated)
 				if stripBranch && guard.exactMatch {
@@ -109,10 +109,16 @@ func (p *Parser) parseExpr(minPrec int) string {
 }
 
 func (p *Parser) parsePrefix() string {
+	hasPrefix := false
 	for p.match(lexer.Tilde, lexer.Bang, lexer.Plus, lexer.Minus) {
+		hasPrefix = true
+	}
+	exprPath := ""
+	if !hasPrefix && p.peek().Kind == lexer.Ident {
+		exprPath = p.peek().Literal
 	}
 	typ := p.parsePrimary()
-	return p.parsePostfix(typ)
+	return p.parsePostfix(typ, exprPath)
 }
 
 func (p *Parser) parsePrimary() string {
@@ -172,7 +178,8 @@ func (p *Parser) parsePrimary() string {
 			recv = p.rootType
 		}
 		p.lastStorage = StorageStored
-		return p.parseChain(recv, true)
+		recv, _ = p.parseChain(recv, "", true)
+		return recv
 	case lexer.Pipe, lexer.Or:
 		return p.parseClosure()
 	default:
@@ -184,18 +191,18 @@ func (p *Parser) parsePrimary() string {
 	}
 }
 
-func (p *Parser) parsePostfix(recv string) string {
+func (p *Parser) parsePostfix(recv, exprPath string) string {
 	for {
 		switch p.peek().Kind {
 		case lexer.LBracket:
 			isSlice, idx := p.parseIndex()
 			if isSlice {
-				// Slicing keeps the collection type (e.g. list<User>[0:2] -> list<User>)
 				continue
 			}
+			exprPath = ""
 			recv = indexElemType(recv, idx)
 		case lexer.Dot, lexer.DotDot:
-			recv = p.parseChain(recv, false)
+			recv, exprPath = p.parseChain(recv, exprPath, false)
 		default:
 			return recv
 		}
@@ -233,7 +240,7 @@ func (p *Parser) parseIdent() string {
 			InFuture: p.inFuture > 0,
 		})
 		if hasAssert {
-			if orig := p.lookupVar(assertGuard.varName); orig != "" {
+			if orig := p.lookupVarOrPath(assertGuard.varName); orig != "" {
 				if assertGuard.negated {
 					if assertGuard.exactMatch {
 						p.setVar(assertGuard.varName, stripFromUnion(orig, assertGuard.stripTypes))
@@ -407,7 +414,7 @@ func (p *Parser) parseIndex() (isSlice bool, idx int) {
 	return isSlice, idx
 }
 
-func (p *Parser) parseChain(recv string, isChained bool) string {
+func (p *Parser) parseChain(recv, exprPath string, isChained bool) (string, string) {
 	if !isChained && recv == "$root" {
 		p.lastStorage = StorageStored
 	}
@@ -492,8 +499,12 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 				p.Props[idx].ValueType = valType
 			}
 			p.lastStorage = StorageUnknown
-			return ""
+			return "", ""
 		} else {
+			fullPath := ""
+			if ok && exprPath != "" {
+				fullPath = exprPath + "." + ident.Literal
+			}
 			if ok && recv != "" {
 				p.Props = append(p.Props, PropAccess{
 					Receiver: recv,
@@ -501,13 +512,26 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 					Line:     ident.Line,
 					Col:      ident.Col,
 				})
-				if p.propTypeFn != nil {
+				if fullPath != "" {
+					if narrowed := p.lookupVar(fullPath); narrowed != "" {
+						recv = narrowed
+					} else if p.propTypeFn != nil {
+						recv = p.propTypeFn(recv, ident.Literal)
+					} else {
+						recv = ""
+					}
+				} else if p.propTypeFn != nil {
 					recv = p.propTypeFn(recv, ident.Literal)
 				} else {
 					recv = ""
 				}
 			} else {
 				recv = ""
+			}
+			if fullPath != "" {
+				exprPath = fullPath
+			} else {
+				exprPath = ""
 			}
 			// Reading a property from a stored thing yields a stored value.
 			if recvStorage != StorageStored {
@@ -516,7 +540,7 @@ func (p *Parser) parseChain(recv string, isChained bool) string {
 			isChained = true
 		}
 	}
-	return recv
+	return recv, exprPath
 }
 
 func (p *Parser) parseArray() string {

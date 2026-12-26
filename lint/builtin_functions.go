@@ -304,7 +304,7 @@ func checkModEnum(srcName string, call parser.Call) []Diagnostic {
 				Source:  srcName,
 				Line:    call.Line,
 				Col:     call.Col,
-				Message: fmt.Sprintf("'mod_enum' action 'ren' argument 4 (to): expected str, got %s", call.Args[3].Type),
+				Message: fmt.Sprintf("'mod_enum' action 'ren' argument 4 (to): expected str, got %s", formatType(call.Args[3].Type)),
 			})
 		}
 	}
@@ -353,7 +353,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 				Source:  srcName,
 				Line:    call.Line,
 				Col:     call.Col,
-				Message: fmt.Sprintf("'mod_type' action '%s' argument %d (%s): expected %s, got %s", action, idx+1, name, want, got),
+				Message: fmt.Sprintf("'mod_type' action '%s' argument %d (%s): expected %s, got %s", action, idx+1, name, formatType(want), formatType(got)),
 			})
 		}
 	}

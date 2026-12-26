@@ -558,3 +558,55 @@ func TestUnwrapUnion(t *testing.T) {
 		})
 	}
 }
+
+func TestIterTypes_InlineThing(t *testing.T) {
+	tests := []struct {
+		name       string
+		iterType   string
+		wantFirst  string
+		wantSecond string
+		wantOK     bool
+	}{
+		{
+			name:       "inline thing with same value types",
+			iterType:   "{a: int, b: int}",
+			wantFirst:  "str",
+			wantSecond: "int",
+			wantOK:     true,
+		},
+		{
+			name:       "inline thing with mixed value types",
+			iterType:   "{a: int, b: str}",
+			wantFirst:  "str",
+			wantSecond: "(int | str)",
+			wantOK:     true,
+		},
+		{
+			name:       "empty inline thing",
+			iterType:   "{}",
+			wantFirst:  "str",
+			wantSecond: "any",
+			wantOK:     true,
+		},
+		{
+			name:       "parenthesized inline thing",
+			iterType:   "({a: int, b: bool})",
+			wantFirst:  "str",
+			wantSecond: "(bool | int)",
+			wantOK:     true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			first, second, ok := IterTypes(tc.iterType)
+			if ok != tc.wantOK {
+				t.Fatalf("IterTypes(%q) ok = %v, want %v", tc.iterType, ok, tc.wantOK)
+			}
+			if first != tc.wantFirst || second != tc.wantSecond {
+				t.Fatalf("IterTypes(%q) = (%q, %q), want (%q, %q)",
+					tc.iterType, first, second, tc.wantFirst, tc.wantSecond)
+			}
+		})
+	}
+}

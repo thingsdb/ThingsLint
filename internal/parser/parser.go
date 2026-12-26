@@ -3,7 +3,6 @@ package parser
 import (
 	"fmt"
 	"strings"
-	"testing"
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
 )
@@ -367,6 +366,20 @@ var typeGuardMap = map[string]typeGuard{
 	"is_utf8":      {types: []string{"str"}, exactMatch: false},
 }
 
+func (p *Parser) peekGuardPath(off int) (path string, nextOff int, ok bool) {
+	tok := p.peekAt(off)
+	if tok.Kind != lexer.Ident {
+		return "", off, false
+	}
+	path = tok.Literal
+	off++
+	for p.peekAt(off).Kind == lexer.Dot && p.peekAt(off+1).Kind == lexer.Ident {
+		path += "." + p.peekAt(off+1).Literal
+		off += 2
+	}
+	return path, off, true
+}
+
 func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 	off := 0
 	negated := false
@@ -376,20 +389,21 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 	}
 	fn := p.peekAt(off)
 
-	// Handle `'TypeName' == type(x)` and `'TypeName' != type(x)`
+	// Handle `'TypeName' == type(x)` and `'TypeName' != type(x)` (including dotted paths like `t.x`)
 	if fn.Kind == lexer.String && !negated {
 		if (p.peekAt(off+1).Kind == lexer.Eq || p.peekAt(off+1).Kind == lexer.NotEq) &&
 			p.peekAt(off+2).Kind == lexer.Ident && p.peekAt(off+2).Literal == "type" &&
-			p.peekAt(off+3).Kind == lexer.LParen &&
-			p.peekAt(off+4).Kind == lexer.Ident &&
-			p.peekAt(off+5).Kind == lexer.RParen &&
-			isGuardEnd(p.peekAt(off+6).Kind) {
-			return typeNarrowing{
-				varName:    p.peekAt(off + 4).Literal,
-				stripTypes: []string{strings.Trim(fn.Literal, `'"`)},
-				negated:    p.peekAt(off+1).Kind == lexer.NotEq,
-				exactMatch: true,
-			}, true
+			p.peekAt(off+3).Kind == lexer.LParen {
+			if path, nextOff, ok := p.peekGuardPath(off + 4); ok &&
+				p.peekAt(nextOff).Kind == lexer.RParen &&
+				isGuardEnd(p.peekAt(nextOff+1).Kind) {
+				return typeNarrowing{
+					varName:    path,
+					stripTypes: []string{strings.Trim(fn.Literal, `'"`)},
+					negated:    p.peekAt(off+1).Kind == lexer.NotEq,
+					exactMatch: true,
+				}, true
+			}
 		}
 		return typeNarrowing{}, false
 	}
@@ -398,20 +412,21 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 		return typeNarrowing{}, false
 	}
 
-	// Handle `type(x) == 'TypeName'` and `type(x) != 'TypeName'`
+	// Handle `type(x) == 'TypeName'` and `type(x) != 'TypeName'` (including dotted paths like `t.x`)
 	if fn.Literal == "type" && !negated {
-		if p.peekAt(off+1).Kind == lexer.LParen &&
-			p.peekAt(off+2).Kind == lexer.Ident &&
-			p.peekAt(off+3).Kind == lexer.RParen &&
-			(p.peekAt(off+4).Kind == lexer.Eq || p.peekAt(off+4).Kind == lexer.NotEq) &&
-			p.peekAt(off+5).Kind == lexer.String &&
-			isGuardEnd(p.peekAt(off+6).Kind) {
-			return typeNarrowing{
-				varName:    p.peekAt(off + 2).Literal,
-				stripTypes: []string{strings.Trim(p.peekAt(off+5).Literal, `'"`)},
-				negated:    p.peekAt(off+4).Kind == lexer.NotEq,
-				exactMatch: true,
-			}, true
+		if p.peekAt(off+1).Kind == lexer.LParen {
+			if path, nextOff, ok := p.peekGuardPath(off + 2); ok &&
+				p.peekAt(nextOff).Kind == lexer.RParen &&
+				(p.peekAt(nextOff+1).Kind == lexer.Eq || p.peekAt(nextOff+1).Kind == lexer.NotEq) &&
+				p.peekAt(nextOff+2).Kind == lexer.String &&
+				isGuardEnd(p.peekAt(nextOff+3).Kind) {
+				return typeNarrowing{
+					varName:    path,
+					stripTypes: []string{strings.Trim(p.peekAt(nextOff+2).Literal, `'"`)},
+					negated:    p.peekAt(nextOff+1).Kind == lexer.NotEq,
+					exactMatch: true,
+				}, true
+			}
 		}
 		return typeNarrowing{}, false
 	}
@@ -420,18 +435,20 @@ func (p *Parser) peekTypeGuard() (typeNarrowing, bool) {
 	if !ok {
 		return typeNarrowing{}, false
 	}
-	if p.peekAt(off+1).Kind != lexer.LParen ||
-		p.peekAt(off+2).Kind != lexer.Ident ||
-		p.peekAt(off+3).Kind != lexer.RParen {
+	if p.peekAt(off+1).Kind != lexer.LParen {
+		return typeNarrowing{}, false
+	}
+	path, nextOff, ok := p.peekGuardPath(off + 2)
+	if !ok || p.peekAt(nextOff).Kind != lexer.RParen {
 		return typeNarrowing{}, false
 	}
 	// Make sure the guard is the entire condition, not `is_nil(x) || ...`
-	if !isGuardEnd(p.peekAt(off + 4).Kind) { // <-- changed from: p.peekAt(off+4).Kind != lexer.RParen
+	if !isGuardEnd(p.peekAt(nextOff + 1).Kind) {
 		return typeNarrowing{}, false
 	}
 
 	return typeNarrowing{
-		varName:    p.peekAt(off + 2).Literal,
+		varName:    path,
 		stripTypes: guardType.types,
 		negated:    negated,
 		exactMatch: guardType.exactMatch,
@@ -443,27 +460,29 @@ func isGuardEnd(k lexer.Kind) bool {
 }
 
 func (p *Parser) peekTypeAssert() (typeNarrowing, bool) {
-	// Expect: ( ident , ...
-	if p.peekAt(0).Kind != lexer.LParen ||
-		p.peekAt(1).Kind != lexer.Ident ||
-		p.peekAt(2).Kind != lexer.Comma {
+	// Expect: ( <path> , ...
+	if p.peekAt(0).Kind != lexer.LParen {
 		return typeNarrowing{}, false
 	}
-	varName := p.peekAt(1).Literal
+	varName, off, ok := p.peekGuardPath(1)
+	if !ok || p.peekAt(off).Kind != lexer.Comma {
+		return typeNarrowing{}, false
+	}
+	off++ // past ','
 
-	// Form 1: type_assert(x, 'User') or type_assert(x, 'User', 'msg')
-	if p.peekAt(3).Kind == lexer.String {
+	// Form 1: type_assert(t.x, 'User') or type_assert(t.x, 'User', 'msg')
+	if p.peekAt(off).Kind == lexer.String {
 		return typeNarrowing{
 			varName:    varName,
-			stripTypes: []string{strings.Trim(p.peekAt(3).Literal, `'"`)},
+			stripTypes: []string{strings.Trim(p.peekAt(off).Literal, `'"`)},
 			exactMatch: true,
 		}, true
 	}
 
-	// Form 2: type_assert(x, ['int', 'float']) or type_assert(x, ['int', 'float'], 'msg')
-	if p.peekAt(3).Kind == lexer.LBracket {
+	// Form 2: type_assert(t.x, ['int', 'float']) or type_assert(t.x, ['int', 'float'], 'msg')
+	if p.peekAt(off).Kind == lexer.LBracket {
 		var types []string
-		off := 4
+		off++ // past '['
 		for {
 			tok := p.peekAt(off)
 			if tok.Kind == lexer.RBracket {
@@ -597,54 +616,23 @@ func (p *Parser) peekListLiteralStrings() ([]string, bool) {
 	}
 }
 
-func TestIterTypes_InlineThing(t *testing.T) {
-	tests := []struct {
-		name       string
-		iterType   string
-		wantFirst  string
-		wantSecond string
-		wantOK     bool
-	}{
-		{
-			name:       "inline thing with same value types",
-			iterType:   "{a: int, b: int}",
-			wantFirst:  "str",
-			wantSecond: "int",
-			wantOK:     true,
-		},
-		{
-			name:       "inline thing with mixed value types",
-			iterType:   "{a: int, b: str}",
-			wantFirst:  "str",
-			wantSecond: "(int | str)",
-			wantOK:     true,
-		},
-		{
-			name:       "empty inline thing",
-			iterType:   "{}",
-			wantFirst:  "str",
-			wantSecond: "any",
-			wantOK:     true,
-		},
-		{
-			name:       "parenthesized inline thing",
-			iterType:   "({a: int, b: bool})",
-			wantFirst:  "str",
-			wantSecond: "(bool | int)",
-			wantOK:     true,
-		},
+func (p *Parser) lookupVarOrPath(path string) string {
+	if t := p.lookupVar(path); t != "" {
+		return t
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			first, second, ok := IterTypes(tc.iterType)
-			if ok != tc.wantOK {
-				t.Fatalf("IterTypes(%q) ok = %v, want %v", tc.iterType, ok, tc.wantOK)
-			}
-			if first != tc.wantFirst || second != tc.wantSecond {
-				t.Fatalf("IterTypes(%q) = (%q, %q), want (%q, %q)",
-					tc.iterType, first, second, tc.wantFirst, tc.wantSecond)
-			}
-		})
+	dot := strings.IndexByte(path, '.')
+	if dot < 0 || p.propTypeFn == nil {
+		return ""
 	}
+	typ := p.lookupVar(path[:dot])
+	if typ == "" {
+		return ""
+	}
+	for _, seg := range strings.Split(path[dot+1:], ".") {
+		typ = p.propTypeFn(typ, seg)
+		if typ == "" {
+			return ""
+		}
+	}
+	return typ
 }
