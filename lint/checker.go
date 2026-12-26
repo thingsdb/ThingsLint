@@ -236,7 +236,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if prop.Receiver == "$root" {
 			if !ok {
 				isNormalRootThing := ifaces.Root != nil && ifaces.Root.Kind == "thing" && ifaces.Root.Type == ""
-				if !(prop.IsAssign && isNormalRootThing) {
+				if !prop.IsAssign || !isNormalRootThing {
 					diags = append(diags, Diagnostic{
 						Code:    CodeUnknownProperty,
 						Source:  src.Name,
