@@ -503,9 +503,27 @@ func TestUnwrapUnion(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:   "nested union is flattened",
+			in:     "((thing | typed) | nil)",
+			want:   []string{"thing", "typed", "nil"},
+			wantOK: true,
+		},
+		{
+			name:   "duplicate members are deduplicated",
+			in:     "((nil | int) | nil)",
+			want:   []string{"nil", "int"},
+			wantOK: true,
+		},
+		{
 			name:   "nested generics and unions",
 			in:     "(list<(int | str)> | dict<str:int> | nil)",
 			want:   []string{"list<(int | str)>", "dict<str:int>", "nil"},
+			wantOK: true,
+		},
+		{
+			name:   "object field union stays intact",
+			in:     "({a: (int | nil)} | nil)",
+			want:   []string{"{a: (int | nil)}", "nil"},
 			wantOK: true,
 		},
 		{
@@ -524,17 +542,17 @@ func TestUnwrapUnion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, ok := UnwrapUnion(tc.in)
 			if ok != tc.wantOK {
-				t.Fatalf("unwrapUnion(%q) ok = %v, want %v (got %v)", tc.in, ok, tc.wantOK, got)
+				t.Fatalf("UnwrapUnion(%q) ok = %v, want %v (got %v)", tc.in, ok, tc.wantOK, got)
 			}
 			if !ok {
 				return
 			}
 			if len(got) != len(tc.want) {
-				t.Fatalf("unwrapUnion(%q) = %v, want %v", tc.in, got, tc.want)
+				t.Fatalf("UnwrapUnion(%q) = %v, want %v", tc.in, got, tc.want)
 			}
 			for i := range tc.want {
 				if got[i] != tc.want[i] {
-					t.Fatalf("unwrapUnion(%q)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
+					t.Fatalf("UnwrapUnion(%q)[%d] = %q, want %q", tc.in, i, got[i], tc.want[i])
 				}
 			}
 		})

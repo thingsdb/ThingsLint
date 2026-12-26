@@ -123,10 +123,6 @@ func IsCompatible(got, expected string) bool {
 	return false
 }
 
-
-// IsCompatibleWithTypes checks whether got satisfies expected, using an
-// optional predicate to recognize user-defined custom types as compatible
-// with "thing" and "typed".
 func IsCompatibleWithTypes(got, expected string, isCustomType func(name string) bool) bool {
 	if IsCompatible(got, expected) {
 		return true
@@ -149,6 +145,15 @@ func IsCompatibleWithTypes(got, expected string, isCustomType func(name string) 
 			}
 		}
 		return true
+	}
+	// Recurse into generic containers (e.g. list<T> vs list<(thing | typed)>).
+	for _, prefix := range []string{"list<", "tuple<", "set<"} {
+		if strings.HasPrefix(got, prefix) && strings.HasSuffix(got, ">") &&
+			strings.HasPrefix(expected, prefix) && strings.HasSuffix(expected, ">") {
+			gotElem := got[len(prefix) : len(got)-1]
+			expElem := expected[len(prefix) : len(expected)-1]
+			return IsCompatibleWithTypes(gotElem, expElem, isCustomType)
+		}
 	}
 	if (expected == "thing" || expected == "typed") && isCustomType(got) {
 		return true

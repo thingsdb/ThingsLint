@@ -87,18 +87,20 @@ func (p *Parser) parseIf() {
 	}
 	// then branch
 	if hasGuard && orig != "" {
-		p.pushScope()
+		narrowed := orig
 		if guard.negated {
 			if guard.exactMatch {
-				// if (!is_nil(x)) -> strip nil in then branch
-				p.setVar(guard.varName, stripFromUnion(orig, guard.stripTypes))
+				narrowed = stripFromUnion(orig, guard.stripTypes)
 			}
 		} else {
-			// if (is_nil(x)) -> x is nil in then branch
-			p.setVar(guard.varName, joinUnion(guard.stripTypes))
+			narrowed = joinUnion(guard.stripTypes)
 		}
+		p.setVar(guard.varName, narrowed)
 		p.parseStatement()
-		p.popScope()
+		// Only restore orig if the branch didn't reassign guard.varName.
+		if p.lookupVar(guard.varName) == narrowed {
+			p.setVar(guard.varName, orig)
+		}
 	} else {
 		p.parseStatement()
 	}
@@ -106,16 +108,17 @@ func (p *Parser) parseIf() {
 	// else branch
 	if p.match(lexer.KwElse) {
 		if hasGuard && orig != "" {
-			p.pushScope()
+			narrowed := orig
 			if guard.negated {
-				// else of if (!is_nil(x)) -> x is nil
-				p.setVar(guard.varName, joinUnion(guard.stripTypes))
+				narrowed = joinUnion(guard.stripTypes)
 			} else if guard.exactMatch {
-				// else of if (is_nil(x)) -> strip nil
-				p.setVar(guard.varName, stripFromUnion(orig, guard.stripTypes))
+				narrowed = stripFromUnion(orig, guard.stripTypes)
 			}
+			p.setVar(guard.varName, narrowed)
 			p.parseStatement()
-			p.popScope()
+			if p.lookupVar(guard.varName) == narrowed {
+				p.setVar(guard.varName, orig)
+			}
 		} else {
 			p.parseStatement()
 		}

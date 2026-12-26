@@ -55,9 +55,10 @@ type PropAccess struct {
 }
 
 type TypeInstKey struct {
-	Name string
-	Line int
-	Col  int
+	Name      string
+	Line      int
+	Col       int
+	ValueType string
 }
 
 type TypeInst struct {
@@ -489,6 +490,49 @@ func (p *Parser) peekTypeAssert() (typeNarrowing, bool) {
 	}
 
 	return typeNarrowing{}, false
+}
+
+func (p *Parser) peekAssertGuard() (typeNarrowing, bool) {
+	if p.peekAt(0).Kind != lexer.LParen {
+		return typeNarrowing{}, false
+	}
+	savedPos := p.pos
+	p.advance() // '('
+	guard, ok := p.peekTypeGuard()
+	p.pos = savedPos
+	return guard, ok
+}
+
+func (p *Parser) peekBinOpGuard() (typeNarrowing, bool) {
+	off := 0
+	negated := false
+	if p.peekAt(off).Kind == lexer.Bang {
+		negated = true
+		off++
+	}
+	fn := p.peekAt(off)
+	if fn.Kind != lexer.Ident {
+		return typeNarrowing{}, false
+	}
+	guardType, ok := typeGuardMap[fn.Literal]
+	if !ok {
+		return typeNarrowing{}, false
+	}
+	if p.peekAt(off+1).Kind != lexer.LParen ||
+		p.peekAt(off+2).Kind != lexer.Ident ||
+		p.peekAt(off+3).Kind != lexer.RParen {
+		return typeNarrowing{}, false
+	}
+	next := p.peekAt(off + 4).Kind
+	if next != lexer.Or && next != lexer.And {
+		return typeNarrowing{}, false
+	}
+	return typeNarrowing{
+		varName:    p.peekAt(off + 2).Literal,
+		stripTypes: guardType.types,
+		negated:    negated,
+		exactMatch: guardType.exactMatch,
+	}, true
 }
 
 func (p *Parser) joinTokens(start, end int) string {

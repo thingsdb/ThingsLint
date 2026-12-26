@@ -367,13 +367,24 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 							})
 							continue
 						}
-						if _, exists := typ.Fields[k.Name]; !exists {
+						expected, exists := typ.Fields[k.Name]
+						if !exists {
 							diags = append(diags, Diagnostic{
 								Code:    CodeUnknownProperty,
 								Source:  src.Name,
 								Line:    k.Line,
 								Col:     k.Col,
 								Message: fmt.Sprintf("unknown property '%s' on type '%s'", k.Name, inst.Name),
+							})
+							continue
+						}
+						if k.ValueType != "" && expected != "" && !parser.IsCompatibleWithTypes(k.ValueType, expected, isCustomTypeFn) {
+							diags = append(diags, Diagnostic{
+								Code:    CodeTypeMismatch,
+								Source:  src.Name,
+								Line:    k.Line,
+								Col:     k.Col,
+								Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", k.ValueType, k.Name, expected, inst.Name),
 							})
 						}
 					}

@@ -5739,3 +5739,259 @@ fn = |t: thing| {
 		})
 	}
 }
+
+func TestCheckAll_ShortCircuitGuardNarrowing(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "is_nil(a) || a.x when a is nil (unreachable RHS)",
+			code: `
+a = nil;
+is_nil(a) || a.x;
+`,
+		},
+		{
+			name: "is_nil(a) || a.x when a is (nil | User)",
+			code: `
+fn = |a: (nil | User)| {
+	return is_nil(a) || a.name;
+};
+`,
+		},
+		{
+			name: "!is_nil(a) && a.x when a is (nil | User)",
+			code: `
+fn = |a: (nil | User)| {
+	return !is_nil(a) && a.name;
+};
+`,
+		},
+		{
+			name: "is_nil(a) || a.x restores type after expression",
+			code: `
+a = nil;
+is_nil(a) || a.x;
+a.y;
+`,
+			wantCode: CodeUnknownProperty,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Types["User"] = &schema.TypeDef{
+				Kind:   "type",
+				Fields: map[string]string{"name": "str"},
+			}
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestCheckAll_GuardedIfBranchVars(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "variable assigned in both guarded if/else branches stays visible",
+			code: `
+r = nil;
+if (is_nil(r)) {
+	prev = 5;
+} else {
+	prev = 6;
+};
+n = prev + 1;
+`,
+		},
+		{
+			name: "variable assigned in single guarded if branch stays visible",
+			code: `
+r = nil;
+if (is_nil(r)) {
+	prev = 5;
+};
+n = prev + 1;
+`,
+		},
+		{
+			name: "guarded var keeps its narrowed type inside branch",
+			code: `
+fn = |r: (nil | int)| {
+	if (!is_nil(r)) {
+		return r + 1;
+	};
+	return 0;
+};
+`,
+		},
+		{
+			name: "guarded var reassigned inside if branch keeps new type",
+			code: `
+r = nil;
+if (is_nil(r)) {
+	r = 5;
+};
+n = r + 1;
+`,
+		},
+		{
+			name: "guarded var reassigned inside else branch keeps new type",
+			code: `
+r = nil;
+if (!is_nil(r)) {
+	n = 1;
+} else {
+	r = 5;
+};
+n = r + 1;
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestCheckAll_ListOfCustomTypeCompatibility(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+	}{
+		{
+			name: "set accepts list of custom type",
+			code: `
+set_type('T', {name: 'str'});
+arr = [T{}];
+set(arr);
+`,
+		},
+		{
+			name: "set rejects list of non-thing type",
+			code: `
+arr = [1, 2, 3];
+set(arr);
+`,
+			wantCode: CodeTypeMismatch,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s, got %+v", tc.wantCode, diags)
+		})
+	}
+}
+
+func TestCheckAll_TypeInstFieldTypesAndAssertNarrowing(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "type instantiation rejects wrong field value type",
+			code: `
+set_type('P', {name: 'str'});
+P{name: 1};
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "cannot assign int to property 'name' (expected str) on type 'P'",
+		},
+		{
+			name: "type instantiation accepts matching field value type",
+			code: `
+set_type('P', {name: 'str'});
+P{name: 'ok'};
+`,
+		},
+		{
+			name: "type instantiation shorthand field rejects wrong type",
+			code: `
+set_type('P', {name: 'str'});
+name = 1;
+P{name:};
+`,
+			wantCode: CodeTypeMismatch,
+			wantMsg:  "cannot assign int to property 'name' (expected str) on type 'P'",
+		},
+		{
+			name: "assert(is_str(z)) narrows union to str",
+			code: `
+set_type('P', {name: 'str'});
+d = datetime();
+z = d.zone();
+assert(is_str(z));
+P{}.name = z;
+`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && (tc.wantMsg == "" || strings.Contains(d.Message, tc.wantMsg)) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s (%q), got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

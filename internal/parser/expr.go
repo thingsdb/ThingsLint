@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,6 +47,7 @@ func isAssign(k lexer.Kind) bool {
 }
 
 func (p *Parser) parseExpr(minPrec int) string {
+	guard, hasGuard := p.peekBinOpGuard()
 	typ := p.parsePrefix()
 
 	for {
@@ -65,7 +67,35 @@ func (p *Parser) parseExpr(minPrec int) string {
 			}
 			continue
 		}
+
+		// Short-circuit narrowing for `is_nil(a) || a.x` and `!is_nil(a) && a.x`.
+		var restoreVar, restoreType string
+
+		if hasGuard && (op.Kind == lexer.Or || op.Kind == lexer.And) {
+			if orig := p.lookupVar(guard.varName); orig != "" {
+				// `||` runs RHS when LHS is false; `&&` runs RHS when LHS is true.
+				stripBranch := (op.Kind == lexer.Or && !guard.negated) || (op.Kind == lexer.And && guard.negated)
+				if stripBranch && guard.exactMatch {
+					narrowed := stripFromUnion(orig, guard.stripTypes)
+					if narrowed == "" || (narrowed == orig && slices.Contains(guard.stripTypes, orig)) {
+						// RHS is unreachable (e.g., `a = nil; is_nil(a) || a.x`)
+						restoreVar, restoreType = guard.varName, orig
+						p.setVar(guard.varName, "any")
+					} else if narrowed != orig {
+						restoreVar, restoreType = guard.varName, orig
+						p.setVar(guard.varName, narrowed)
+					}
+				}
+			}
+			hasGuard = false
+		}
+
 		rhsType := p.parseExpr(prec + 1)
+
+		if restoreVar != "" {
+			p.setVar(restoreVar, restoreType)
+		}
+
 		p.BinOps = append(p.BinOps, BinOp{
 			Op:    op.Literal,
 			Left:  typ,
@@ -182,8 +212,11 @@ func (p *Parser) parseIdent() string {
 		}
 		var assertGuard typeNarrowing
 		var hasAssert bool
-		if ident.Literal == "type_assert" {
+		switch ident.Literal {
+		case "type_assert":
 			assertGuard, hasAssert = p.peekTypeAssert()
+		case "assert":
+			assertGuard, hasAssert = p.peekAssertGuard()
 		}
 		args, hasBang := p.parseCall(nil)
 		if isFuture {
@@ -256,10 +289,6 @@ func (p *Parser) parseIdent() string {
 	if typ := p.lookupVar(ident.Literal); typ != "" {
 		p.lastStorage = p.lookupStorage(ident.Literal)
 		return typ
-	}
-	if p.modules[ident.Literal] {
-		p.lastStorage = StorageUnknown
-		return "module:" + ident.Literal
 	}
 	if p.modules[ident.Literal] || p.StubModules[ident.Literal] {
 		p.lastStorage = StorageUnknown
@@ -598,14 +627,18 @@ func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 	// Key: value (thing instance) or single name (enum member)
 	if tok, ok := p.expect(lexer.Ident, "expected field or enum member name"); ok {
 		keys = append(keys, TypeInstKey{
-			Name: tok.Literal,
-			Line: tok.Line,
-			Col:  tok.Col,
+			Name:      tok.Literal,
+			Line:      tok.Line,
+			Col:       tok.Col,
+			ValueType: p.lookupVar(tok.Literal),
 		})
 	}
 	if p.match(lexer.Colon) {
 		if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
-			p.parseStatement()
+			valType := p.parseExpr(0)
+			if len(keys) > 0 {
+				keys[len(keys)-1].ValueType = valType
+			}
 		}
 		for p.match(lexer.Comma) {
 			if p.peek().Kind == lexer.RBrace {
@@ -613,14 +646,18 @@ func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 			}
 			if tok, ok := p.expect(lexer.Ident, "expected field name"); ok {
 				keys = append(keys, TypeInstKey{
-					Name: tok.Literal,
-					Line: tok.Line,
-					Col:  tok.Col,
+					Name:      tok.Literal,
+					Line:      tok.Line,
+					Col:       tok.Col,
+					ValueType: p.lookupVar(tok.Literal),
 				})
 			}
 			p.expect(lexer.Colon, "expected ':' after field name")
 			if p.peek().Kind != lexer.Comma && p.peek().Kind != lexer.RBrace {
-				p.parseStatement()
+				valType := p.parseExpr(0)
+				if len(keys) > 0 {
+					keys[len(keys)-1].ValueType = valType
+				}
 			}
 		}
 	}

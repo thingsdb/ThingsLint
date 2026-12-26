@@ -79,7 +79,6 @@ func stripFromUnion(typ string, remove []string) string {
 	}
 	return "(" + strings.Join(kept, " | ") + ")"
 }
-
 func UnwrapUnion(t string) ([]string, bool) {
 	t = strings.TrimSpace(t)
 	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
@@ -87,6 +86,27 @@ func UnwrapUnion(t string) ([]string, bool) {
 	}
 	inner := t[1 : len(t)-1]
 	var parts []string
+	seen := make(map[string]bool)
+	addPart := func(raw string) {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			return
+		}
+		if sub, ok := UnwrapUnion(p); ok {
+			for _, s := range sub {
+				if !seen[s] {
+					seen[s] = true
+					parts = append(parts, s)
+				}
+			}
+			return
+		}
+		if !seen[p] {
+			seen[p] = true
+			parts = append(parts, p)
+		}
+	}
+
 	depth := 0
 	start := 0
 	for i := 0; i < len(inner); i++ {
@@ -99,16 +119,12 @@ func UnwrapUnion(t string) ([]string, bool) {
 			}
 		case '|':
 			if depth == 0 {
-				if p := strings.TrimSpace(inner[start:i]); p != "" {
-					parts = append(parts, p)
-				}
+				addPart(inner[start:i])
 				start = i + 1
 			}
 		}
 	}
-	if p := strings.TrimSpace(inner[start:]); p != "" {
-		parts = append(parts, p)
-	}
+	addPart(inner[start:])
 	if len(parts) <= 1 {
 		return nil, false
 	}
