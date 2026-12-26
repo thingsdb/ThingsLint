@@ -32,22 +32,28 @@ sudo install -m 0755 tilint /usr/local/bin/tilint
 
 ## Usage
 
-Lint against one or more `.mp` interface snapshot files:
+Save an interface snapshot (`.mp`) from a live ThingsDB instance:
 
 ```bash
-tilint -f schema.mp
+tilint -host localhost:9200 -token "$THINGSDB_TOKEN" -save schema.mp
 ```
 
-Lint against a live ThingsDB instance (and optionally save the snapshot):
+Lint local `.ti` files against a saved snapshot:
 
 ```bash
-tilint -host localhost:9200 -token "$THINGSDB_TOKEN" -live -save schema.mp
+tilint -f schema.mp path/to/file.ti
 ```
 
-With initial variable types and a custom scope:
+Or lint directly against a live ThingsDB instance without saving a snapshot:
 
 ```bash
-tilint -f schema.mp -scope //stuff -vars vars.json -timeout 15s
+tilint -host localhost:9200 -token "$THINGSDB_TOKEN" -live
+```
+
+Pass initial variable types or override scope/timeout:
+
+```bash
+tilint -f schema.mp -scope //stuff -vars vars.json path/to/file.ti
 ```
 
 ### Flags
@@ -77,16 +83,9 @@ tilint -f schema.mp -scope //stuff -vars vars.json -timeout 15s
 
 ## Local development / custom build
 
-**1. Run tests and checks:**
-
 ```bash
 go test ./...
 go vet ./...
-```
-
-**2. Build the binary:**
-
-```bash
 CGO_ENABLED=0 go build -trimpath -o tilint ./cmd/tilint
 ```
 
@@ -95,34 +94,24 @@ CGO_ENABLED=0 go build -trimpath -o tilint ./cmd/tilint
 ```bash
 VERSION=0.1.0
 
-mkdir -p bin/darwin-amd64
-GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/darwin-amd64/tilint ./cmd/tilint
-tar -zcf "bin/tilint-darwin-amd64-${VERSION}.tar.gz" -C ./bin/darwin-amd64/ tilint
+for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
+  GOOS=${target%/*}mkdir bin
+  GOARCH=${target#*/}
+  dir="bin/${GOOS}-${GOARCH}"
+  mkdir -p "$dir"
+  GOOS="$GOOS" GOARCH="$GOARCH" CGO_ENABLED=0 go build -trimpath -o "$dir/tilint" ./cmd/tilint
+  tar -zcf "bin/tilint-${GOOS}-${GOARCH}-${VERSION}.tar.gz" -C "$dir" tilint
+done
 
-mkdir -p bin/darwin-arm64
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/darwin-arm64/tilint ./cmd/tilint
-tar -zcf "bin/tilint-darwin-arm64-${VERSION}.tar.gz" -C ./bin/darwin-arm64/ tilint
-
-mkdir -p bin/linux-amd64
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/linux-amd64/tilint ./cmd/tilint
-tar -zcf "bin/tilint-linux-amd64-${VERSION}.tar.gz" -C ./bin/linux-amd64/ tilint
-
-mkdir -p bin/linux-arm64
-GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/linux-arm64/tilint ./cmd/tilint
-tar -zcf "bin/tilint-linux-arm64-${VERSION}.tar.gz" -C ./bin/linux-arm64/ tilint
-
-mkdir -p bin/windows-amd64
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/windows-amd64/tilint.exe ./cmd/tilint
-tar -zcf "bin/tilint-windows-amd64-${VERSION}.tar.gz" -C ./bin/windows-amd64/ tilint.exe
-
-mkdir -p bin/windows-arm64
-GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o bin/windows-arm64/tilint.exe ./cmd/tilint
-tar -zcf "bin/tilint-windows-arm64-${VERSION}.tar.gz" -C ./bin/windows-arm64/ tilint.exe
+for arch in amd64 arm64; do
+  dir="bin/windows-${arch}"
+  mkdir -p "$dir"
+  GOOS=windows GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$dir/tilint.exe" ./cmd/tilint
+  tar -zcf "bin/tilint-windows-${arch}-${VERSION}.tar.gz" -C "$dir" tilint.exe
+done
 ```
 
 ## Update
-
-Go packages:
 
 ```bash
 go get -u ./...
