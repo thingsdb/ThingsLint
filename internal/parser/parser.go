@@ -333,6 +333,7 @@ type typeNarrowing struct {
 	stripTypes []string
 	negated    bool
 	exactMatch bool
+	narrowTo   bool
 }
 
 type typeGuard struct {
@@ -545,11 +546,54 @@ func (p *Parser) peekBinOpGuard() (typeNarrowing, bool) {
 		negated = true
 		off++
 	}
-	fn := p.peekAt(off)
-	if fn.Kind != lexer.Ident {
+	tok := p.peekAt(off)
+
+	// `'T' == type(path)` or `'T' != type(path)`
+	if tok.Kind == lexer.String && !negated {
+		op := p.peekAt(off + 1)
+		if (op.Kind == lexer.Eq || op.Kind == lexer.NotEq) &&
+			p.peekAt(off+2).Kind == lexer.Ident && p.peekAt(off+2).Literal == "type" &&
+			p.peekAt(off+3).Kind == lexer.LParen {
+			if path, nextOff, ok := p.peekGuardPath(off + 4); ok &&
+				p.peekAt(nextOff).Kind == lexer.RParen {
+				return typeNarrowing{
+					varName:    path,
+					stripTypes: []string{unquoteTypeLiteral(tok.Literal)},
+					negated:    op.Kind == lexer.NotEq,
+					exactMatch: true,
+					narrowTo:   true,
+				}, true
+			}
+		}
 		return typeNarrowing{}, false
 	}
-	guardType, ok := typeGuardMap[fn.Literal]
+
+	if tok.Kind != lexer.Ident {
+		return typeNarrowing{}, false
+	}
+
+	// `type(path) == 'T'` or `type(path) != 'T'`
+	if tok.Literal == "type" && !negated {
+		if p.peekAt(off+1).Kind == lexer.LParen {
+			if path, nextOff, ok := p.peekGuardPath(off + 2); ok &&
+				p.peekAt(nextOff).Kind == lexer.RParen {
+				op := p.peekAt(nextOff + 1)
+				lit := p.peekAt(nextOff + 2)
+				if (op.Kind == lexer.Eq || op.Kind == lexer.NotEq) && lit.Kind == lexer.String {
+					return typeNarrowing{
+						varName:    path,
+						stripTypes: []string{unquoteTypeLiteral(lit.Literal)},
+						negated:    op.Kind == lexer.NotEq,
+						exactMatch: true,
+						narrowTo:   true,
+					}, true
+				}
+			}
+		}
+		return typeNarrowing{}, false
+	}
+
+	guardType, ok := typeGuardMap[tok.Literal]
 	if !ok {
 		return typeNarrowing{}, false
 	}

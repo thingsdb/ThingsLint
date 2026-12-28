@@ -151,6 +151,26 @@ func UnionMembers(t string) ([]string, bool) {
 	return out, true
 }
 
+func unionContainsMember(typ, target string) bool {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return false
+	}
+	if strings.TrimSpace(typ) == target {
+		return true
+	}
+	members, ok := UnionMembers(typ)
+	if !ok {
+		return false
+	}
+	for _, m := range members {
+		if strings.TrimSpace(m) == target {
+			return true
+		}
+	}
+	return false
+}
+
 func stripFromUnion(typ string, remove []string) string {
 	members, ok := UnionMembers(typ)
 	if !ok {

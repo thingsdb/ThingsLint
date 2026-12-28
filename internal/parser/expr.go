@@ -77,24 +77,33 @@ func (p *Parser) parseExpr(minPrec int) string {
 			if orig := p.lookupVarOrPath(guard.varName); orig != "" {
 				// `||` runs RHS when LHS is false; `&&` runs RHS when LHS is true.
 				stripBranch := (op.Kind == lexer.Or && !guard.negated) || (op.Kind == lexer.And && guard.negated)
-				if stripBranch && guard.exactMatch {
+				narrowBranch := op.Kind == lexer.And && !guard.negated && guard.narrowTo
+
+				var targetType string
+				if narrowBranch && len(guard.stripTypes) > 0 && guard.stripTypes[0] != "" {
+					candidate := guard.stripTypes[0]
+					if orig == candidate || unionContainsMember(orig, candidate) {
+						targetType = candidate
+					}
+				} else if stripBranch && guard.exactMatch {
 					narrowed := stripFromUnion(orig, guard.stripTypes)
-					targetType := narrowed
+					targetType = narrowed
 					if narrowed == "" || (narrowed == orig && slices.Contains(guard.stripTypes, orig)) {
 						// RHS is unreachable (e.g., `a = nil; is_nil(a) || a.x`)
 						targetType = "any"
 					} else if narrowed == orig {
 						targetType = ""
 					}
-					if targetType != "" {
-						if strings.Contains(guard.varName, ".") {
-							restorePath = guard.varName
-							restorePathPrev, restorePathExisted = p.lookupPathType(guard.varName)
-							p.setPathType(guard.varName, targetType)
-						} else {
-							restoreVar, restoreType = guard.varName, orig
-							p.setVar(guard.varName, targetType)
-						}
+				}
+
+				if targetType != "" {
+					if strings.Contains(guard.varName, ".") {
+						restorePath = guard.varName
+						restorePathPrev, restorePathExisted = p.lookupPathType(guard.varName)
+						p.setPathType(guard.varName, targetType)
+					} else {
+						restoreVar, restoreType = guard.varName, orig
+						p.setVar(guard.varName, targetType)
 					}
 				}
 			}

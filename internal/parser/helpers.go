@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -66,4 +67,15 @@ func isIdentStart(c byte) bool {
 
 func isIdentPart(c byte) bool {
 	return isIdentStart(c) || (c >= '0' && c <= '9')
+}
+
+func unquoteTypeLiteral(lit string) string {
+	lit = strings.TrimSpace(lit)
+	if len(lit) >= 2 && ((lit[0] == '\'' && lit[len(lit)-1] == '\'') || (lit[0] == '"' && lit[len(lit)-1] == '"')) {
+		if unquoted, err := strconv.Unquote(lit); err == nil {
+			return unquoted
+		}
+		return lit[1 : len(lit)-1]
+	}
+	return lit
 }

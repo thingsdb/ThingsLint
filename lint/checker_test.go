@@ -6842,3 +6842,71 @@ func TestCheckAll_FilterClosureElemTypeMismatchStep2(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_TypeEqGuardNarrowingBaseline(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types = map[string]*schema.TypeDef{
+		"User":  {},
+		"Label": {},
+	}
+
+	cases := []struct {
+		name             string
+		code             string
+		wantTypeMismatch bool
+	}{
+		{
+			name: "control_unguarded_var",
+			code: `
+|u: (User | nil), s: set<User>| {
+	s.add(u);
+}
+`,
+			wantTypeMismatch: true,
+		},
+		{
+			name: "bang_is_nil_and_var",
+			code: `
+|u: (User | nil), s: set<User>| {
+	!is_nil(u) && s.add(u);
+}
+`,
+			wantTypeMismatch: false,
+		},
+		{
+			name: "type_eq_and_var",
+			code: `
+|u: (User | nil), s: set<User>| {
+	type(u) == 'User' && s.add(u);
+}
+`,
+			wantTypeMismatch: false,
+		},
+		{
+			name: "type_eq_and_dotted_path",
+			code: `
+|uc: {user: (User | nil)}, s: set<User>| {
+	type(uc.user) == 'User' && s.add(uc.user);
+}
+`,
+			wantTypeMismatch: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Container._get_users_list", Code: tc.code},
+			})
+			var gotTypeMismatch bool
+			for _, d := range diags {
+				if d.Code == CodeTypeMismatch {
+					gotTypeMismatch = true
+				}
+			}
+			if gotTypeMismatch != tc.wantTypeMismatch {
+				t.Fatalf("got type-mismatch=%v, want %v; diags=%+v", gotTypeMismatch, tc.wantTypeMismatch, diags)
+			}
+		})
+	}
+}
