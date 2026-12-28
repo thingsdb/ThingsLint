@@ -154,7 +154,8 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 		if m := lookupMethod(ifaces, recv, name); m != nil {
 			ret := parser.SubstituteSelf(m.Returns, recv)
-			return substituteGeneric(recv, ret)
+			out := substituteGeneric(recv, ret)
+			return out
 		}
 		return ""
 	}

@@ -6910,3 +6910,59 @@ func TestCheckAll_TypeEqGuardNarrowingBaseline(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckAll_MapGetNarrowingBaseline(t *testing.T) {
+	ifaces := testInterfaces()
+
+	cases := []struct {
+		name             string
+		code             string
+		wantTypeMismatch bool
+	}{
+		{
+			name: "control_unguarded_get",
+			code: `
+c = |a: list<str>| {
+	m = {
+		x: 'hoi'
+	};
+	n = m.get('y');
+	a.push(n);
+};
+`,
+			wantTypeMismatch: false,
+		},
+		{
+			name: "bang_is_nil_narrows_get",
+			code: `
+c = |a: list<str>| {
+	m = {
+		x: 'hoi'
+	};
+	n = m.get('y');
+	if (!is_nil(n)) {
+		a.push(n);
+	};
+};
+`,
+			wantTypeMismatch: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "test/bla.ti", Code: tc.code},
+			})
+			var gotTypeMismatch bool
+			for _, d := range diags {
+				if d.Code == CodeTypeMismatch {
+					gotTypeMismatch = true
+				}
+			}
+			if gotTypeMismatch != tc.wantTypeMismatch {
+				t.Fatalf("got type-mismatch=%v, want %v; diags=%+v", gotTypeMismatch, tc.wantTypeMismatch, diags)
+			}
+		})
+	}
+}

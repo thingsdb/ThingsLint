@@ -12,20 +12,20 @@ import (
 
 func substituteGeneric(recv, ret string) string {
 	base, args := parser.SplitGeneric(recv)
-	switch base {
-	case "list":
+	switch {
+	case base == "list":
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "T", args[0])
 		} else {
 			ret = replaceTypeParam(ret, "T", "any")
 		}
-	case "set":
+	case base == "set":
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "T", args[0])
 		} else {
 			ret = replaceTypeParam(ret, "T", "any")
 		}
-	case "dict":
+	case base == "dict":
 		if len(args) == 2 && args[0] != "" {
 			ret = replaceTypeParam(ret, "K", args[0])
 		} else {
@@ -36,9 +36,15 @@ func substituteGeneric(recv, ret string) string {
 		} else {
 			ret = replaceTypeParam(ret, "V", "any")
 		}
-	case "thing":
+	case base == "thing" || isInlineThingType(recv):
 		if len(args) == 1 && args[0] != "" {
 			ret = replaceTypeParam(ret, "V", args[0])
+		} else if vals := parseInlineThingValues(recv); len(vals) > 0 {
+			vType := vals[0]
+			if len(vals) > 1 {
+				vType = "(" + strings.Join(vals, " | ") + ")"
+			}
+			ret = replaceTypeParam(ret, "V", vType)
 		} else {
 			ret = replaceTypeParam(ret, "V", "any")
 		}
@@ -194,4 +200,33 @@ func looksLikePCRE2Escape(expr string) bool {
 		return true
 	}
 	return false
+}
+
+func parseInlineThingValues(t string) []string {
+	t = strings.TrimSpace(t)
+	if len(t) >= 2 && t[0] == '(' && t[len(t)-1] == ')' {
+		t = strings.TrimSpace(t[1 : len(t)-1])
+	}
+	if !strings.HasPrefix(t, "{") || !strings.HasSuffix(t, "}") {
+		return nil
+	}
+	inner := strings.TrimSpace(t[1 : len(t)-1])
+	if inner == "" {
+		return nil
+	}
+	var vals []string
+	seen := make(map[string]bool)
+	for _, entry := range parser.SplitOnTopLevel(inner, ',') {
+		idx := strings.IndexByte(entry, ':')
+		if idx < 0 {
+			continue
+		}
+		val := strings.TrimSpace(entry[idx+1:])
+		if val == "" || seen[val] {
+			continue
+		}
+		seen[val] = true
+		vals = append(vals, val)
+	}
+	return vals
 }
