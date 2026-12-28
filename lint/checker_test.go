@@ -6966,3 +6966,52 @@ c = |a: list<str>| {
 		})
 	}
 }
+
+func TestCheckAll_ModTypeClosureBindsThisToTargetType(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Container": {
+			Fields: map[string]string{
+				"assets":     "list<Asset>",
+				"collectors": "set<Collector>",
+			},
+		},
+		"Asset": {
+			Fields: map[string]string{
+				"collectors": "list<CollectorEntry>",
+			},
+		},
+		"CollectorEntry": {
+			Fields: map[string]string{
+				"collector": "Collector",
+			},
+		},
+		"Collector": {},
+	}
+
+	code := `
+mod_type('Container', 'mod', '_apply_collector_display', |this| {
+	used = this.assets;
+	this.collectors = used;
+});
+`
+	diags := CheckAll(ifaces, []schema.Source{
+		{Name: "test/mod_type.ti", Code: code},
+	})
+
+	var gotUnknownProp, gotTypeMismatch bool
+	for _, d := range diags {
+		if d.Code == CodeUnknownProperty {
+			gotUnknownProp = true
+		}
+		if d.Code == CodeTypeMismatch {
+			gotTypeMismatch = true
+		}
+	}
+	if gotUnknownProp {
+		t.Fatalf("unexpected %s diagnostic on mod_type this: %+v", CodeUnknownProperty, diags)
+	}
+	if !gotTypeMismatch {
+		t.Fatalf("expected %s diagnostic assigning list<Asset> to set<Collector>, got none (%+v)", CodeTypeMismatch, diags)
+	}
+}

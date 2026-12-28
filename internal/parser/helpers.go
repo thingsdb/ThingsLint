@@ -79,3 +79,37 @@ func unquoteTypeLiteral(lit string) string {
 	}
 	return lit
 }
+
+func (p *Parser) modifyClosureDefaults(callName string, args []CallArg, argIdx int, fallback []string) []string {
+	if len(args) < 2 {
+		return fallback
+	}
+	targetType := strings.TrimSpace(args[0].Literal)
+	if targetType == "" {
+		return fallback
+	}
+	action := args[1].Literal
+
+	var bindsThis bool
+	switch callName {
+	case "mod_type":
+		switch action {
+		case "add", "mod":
+			bindsThis = argIdx == 3 || argIdx == 4
+		case "all":
+			bindsThis = argIdx == 2
+		case "nro":
+			bindsThis = argIdx == 3
+		}
+	case "mod_enum":
+		switch action {
+		case "add", "mod":
+			bindsThis = argIdx == 3
+		}
+	}
+
+	if !bindsThis {
+		return fallback
+	}
+	return []string{targetType}
+}

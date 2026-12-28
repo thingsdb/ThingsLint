@@ -248,7 +248,7 @@ func (p *Parser) parseIdent() string {
 		case "assert":
 			assertGuard, hasAssert = p.peekAssertGuard()
 		}
-		args, hasBang := p.parseCall(nil)
+		args, hasBang := p.parseCall(ident.Literal, nil)
 		if isFuture {
 			p.inFuture--
 		}
@@ -340,7 +340,7 @@ func (p *Parser) parseIdent() string {
 	return ""
 }
 
-func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
+func (p *Parser) parseCall(callName string, inferredParams []string) ([]CallArg, bool) {
 	var args []CallArg
 	p.expect(lexer.LParen, "expected '('")
 	if p.peek().Kind != lexer.RParen {
@@ -350,7 +350,7 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 			case lexer.String:
 				next := p.peekAt(1).Kind
 				if next == lexer.RParen || next == lexer.Comma {
-					lit = strings.Trim(p.peek().Literal, `'"`)
+					lit = unquoteTypeLiteral(p.peek().Literal)
 				}
 			case lexer.Int:
 				next := p.peekAt(1).Kind
@@ -372,7 +372,8 @@ func (p *Parser) parseCall(inferredParams []string) ([]CallArg, bool) {
 			var listLen int
 			var stringItems []string
 			if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
-				typ, closureArity, closureRet = p.parseClosureWithDefaults(inferredParams)
+				closureDefaults := p.modifyClosureDefaults(callName, args, len(args), inferredParams)
+				typ, closureArity, closureRet = p.parseClosureWithDefaults(closureDefaults)
 			} else {
 				listLen, hasListLen = p.peekListLiteralLen()
 				if items, ok := p.peekListLiteralStrings(); ok {
@@ -454,7 +455,7 @@ func (p *Parser) parseChain(recv, exprPath string, isChained bool) (string, stri
 		recvStorage := p.lastStorage
 		if p.peek().Kind == lexer.LParen {
 			inferred := closureParamDefaults(recv, ident.Literal)
-			args, hasBang := p.parseCall(inferred)
+			args, hasBang := p.parseCall(ident.Literal, inferred)
 			if ok {
 				p.Calls = append(p.Calls, Call{
 					Name:      ident.Literal,
