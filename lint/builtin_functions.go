@@ -413,7 +413,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 						Source:  srcName,
 						Line:    call.Line,
 						Col:     call.Col,
-						Message: fmt.Sprintf("'mod_type' action 'rel': unknown field '%s' on type '%s'", propName, typeName),
+						Message: fmt.Sprintf("'mod_type' action 'rel': unknown field '%s' on type '%s'", propName, formatType(typeName)),
 					})
 					break
 				}
@@ -424,7 +424,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 						Source:  srcName,
 						Line:    call.Line,
 						Col:     call.Col,
-						Message: fmt.Sprintf("'mod_type' action 'rel': field '%s' on type '%s' must be set<T> or (T | nil), got %s", propName, typeName, fieldType),
+						Message: fmt.Sprintf("'mod_type' action 'rel': field '%s' on type '%s' must be set<T> or (T | nil), got %s", propName, formatType(typeName), fieldType),
 					})
 					break
 				}
@@ -436,7 +436,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 								Source:  srcName,
 								Line:    call.Line,
 								Col:     call.Col,
-								Message: fmt.Sprintf("'mod_type' action 'rel': unknown target field '%s' on type '%s'", toName, targetType),
+								Message: fmt.Sprintf("'mod_type' action 'rel': unknown target field '%s' on type '%s'", toName, formatType(targetType)),
 							})
 						}
 					}
@@ -469,7 +469,7 @@ func checkModType(ifaces *schema.Interfaces, srcName string, call parser.Call) [
 						Source:  srcName,
 						Line:    call.Line,
 						Col:     call.Col,
-						Message: fmt.Sprintf("'mod_type' action 'row': unknown field or method '%s' on type '%s'", col, typeName),
+						Message: fmt.Sprintf("'mod_type' action 'row': unknown field or method '%s' on type '%s'", col, formatType(typeName)),
 					})
 				}
 			}

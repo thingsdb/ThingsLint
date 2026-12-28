@@ -70,6 +70,8 @@ func (p *Parser) parseExpr(minPrec int) string {
 
 		// Short-circuit narrowing for `is_nil(a) || a.x` and `!is_nil(a) && a.x`.
 		var restoreVar, restoreType string
+		var restorePath, restorePathPrev string
+		var restorePathExisted bool
 
 		if hasGuard && (op.Kind == lexer.Or || op.Kind == lexer.And) {
 			if orig := p.lookupVarOrPath(guard.varName); orig != "" {
@@ -77,13 +79,22 @@ func (p *Parser) parseExpr(minPrec int) string {
 				stripBranch := (op.Kind == lexer.Or && !guard.negated) || (op.Kind == lexer.And && guard.negated)
 				if stripBranch && guard.exactMatch {
 					narrowed := stripFromUnion(orig, guard.stripTypes)
+					targetType := narrowed
 					if narrowed == "" || (narrowed == orig && slices.Contains(guard.stripTypes, orig)) {
 						// RHS is unreachable (e.g., `a = nil; is_nil(a) || a.x`)
-						restoreVar, restoreType = guard.varName, orig
-						p.setVar(guard.varName, "any")
-					} else if narrowed != orig {
-						restoreVar, restoreType = guard.varName, orig
-						p.setVar(guard.varName, narrowed)
+						targetType = "any"
+					} else if narrowed == orig {
+						targetType = ""
+					}
+					if targetType != "" {
+						if strings.Contains(guard.varName, ".") {
+							restorePath = guard.varName
+							restorePathPrev, restorePathExisted = p.lookupPathType(guard.varName)
+							p.setPathType(guard.varName, targetType)
+						} else {
+							restoreVar, restoreType = guard.varName, orig
+							p.setVar(guard.varName, targetType)
+						}
 					}
 				}
 			}
@@ -92,6 +103,9 @@ func (p *Parser) parseExpr(minPrec int) string {
 
 		rhsType := p.parseExpr(prec + 1)
 
+		if restorePath != "" {
+			p.restorePathType(restorePath, restorePathPrev, restorePathExisted)
+		}
 		if restoreVar != "" {
 			p.setVar(restoreVar, restoreType)
 		}
@@ -173,9 +187,9 @@ func (p *Parser) parsePrimary() string {
 		p.expect(lexer.RParen, "expected ')'")
 		return typ
 	case lexer.Dot, lexer.DotDot:
-		recv := p.lookupVar("this")
+		recv := p.rootType
 		if recv == "" {
-			recv = p.rootType
+			recv = p.lookupVar("this")
 		}
 		p.lastStorage = StorageStored
 		recv, _ = p.parseChain(recv, "", true)
@@ -419,6 +433,7 @@ func (p *Parser) parseChain(recv, exprPath string, isChained bool) (string, stri
 		p.lastStorage = StorageStored
 	}
 	for p.match(lexer.Dot, lexer.DotDot) {
+		optional := p.prev().Kind == lexer.DotDot
 		var ident lexer.Token
 		var ok bool
 		if p.peek().Kind == lexer.KwElse {
@@ -481,6 +496,7 @@ func (p *Parser) parseChain(recv, exprPath string, isChained bool) (string, stri
 					Line:     ident.Line,
 					Col:      ident.Col,
 					IsAssign: true,
+					Optional: optional,
 				})
 			}
 			p.advance()
@@ -511,9 +527,12 @@ func (p *Parser) parseChain(recv, exprPath string, isChained bool) (string, stri
 					Name:     ident.Literal,
 					Line:     ident.Line,
 					Col:      ident.Col,
+					Optional: optional,
 				})
 				if fullPath != "" {
-					if narrowed := p.lookupVar(fullPath); narrowed != "" {
+					if narrowed, ok := p.lookupPathType(fullPath); ok && narrowed != "" {
+						recv = narrowed
+					} else if narrowed := p.lookupVar(fullPath); narrowed != "" {
 						recv = narrowed
 					} else if p.propTypeFn != nil {
 						recv = p.propTypeFn(recv, ident.Literal)

@@ -586,7 +586,7 @@
             "type": "{include_builtins?: bool, include_root?: bool, include_types?: bool, include_wpo_types?: bool, include_wpo_names?: bool, include_enums?: bool, include_procedures?: bool, include_modules?: bool}"
           }
         ],
-        "returns": "mpdata<{version: str, scope: str, root?: {kind: str, name?: str, type?: str, keys?: {str: str}}, types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, wpo_names?: list<str>, enums?: thing<{kind: str, name: str, type: str, default: str, members: {str: any}, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, procedures?: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, modules?: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, builtins?: {types: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, functions: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, constants: {str: str}}}>"
+        "returns": "mpdata<{schema: int, version: str, scope: str, root?: {kind: str, name?: str, type?: str, keys?: {str: str}}, types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str}], returns: str, wse?: bool}>}>, wpo_types?: thing<{kind: str, name: str, fields: {str: str}, ro_fields?: [str], id_field?: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str}], returns: str, wse?: bool}>}>, wpo_names?: list<str>, enums?: thing<{kind: str, name: str, type: str, default: str, members: thing<(int | str | bytes | float | thing | typed)>, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str}], returns: str, wse?: bool}>}>, procedures?: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str}], returns: str, wse?: bool}>, modules?: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str}], returns: str, wse?: bool}>}>, builtins?: {types: thing<{kind: str, name: str, methods: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>}>, functions: thing<{kind: str, name: str, owner?: str, params: [{name: str, type: str, optional?: bool, variadic?: bool}], returns: str, wse?: bool}>, constants: {str: str}}}>"
       },
       "is_array": {
         "kind": "builtin_function",
@@ -1634,6 +1634,7 @@
         "params": [
           {
             "name": "id_or_start",
+            "optional": true,
             "type": "(int | datetime | timeval)"
           },
           {
@@ -4409,6 +4410,39 @@
       "wrap": {
         "kind": "builtin_type",
         "methods": {
+          "copy": {
+            "kind": "method",
+            "name": "copy",
+            "owner": "wrap",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "thing"
+          },
+          "dup": {
+            "kind": "method",
+            "name": "dup",
+            "owner": "wrap",
+            "params": [
+              {
+                "name": "deep",
+                "optional": true,
+                "type": "int"
+              }
+            ],
+            "returns": "(thing | typed)"
+          },
+          "id": {
+            "kind": "method",
+            "name": "id",
+            "owner": "wrap",
+            "params": [],
+            "returns": "(int | nil)"
+          },
           "unwrap": {
             "kind": "method",
             "name": "unwrap",
@@ -4423,5 +4457,5 @@
   },
   "schema": 1,
   "scope": "@collection:stuff",
-  "version": "1.16.0-alpha5+debug"
+  "version": "1.16.0-alpha7+debug"
 }

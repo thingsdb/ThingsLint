@@ -177,12 +177,44 @@ func checkBuiltinMethod(ifaces *schema.Interfaces, srcName string, call parser.C
 	return nil
 }
 
+func isCollectionMutatorName(name string) bool {
+	switch name {
+	case "extend_unique", "extend", "fill", "pop", "push", "shift", "splice", "unshift", "add":
+		return true
+	default:
+		return false
+	}
+}
+
 func isBuiltinCollectionMutator(call parser.Call) bool {
-	if !call.IsMethod {
+	if !call.IsMethod || !isCollectionMutatorName(call.Name) {
 		return false
 	}
 	base, _ := parser.SplitGeneric(call.Receiver)
 	return base == "list" || base == "set" || base == "dict"
+}
+
+func isAnyOrNilOnlyUnion(typ string) bool {
+	for _, candidate := range []string{typ, formatType(typ)} {
+		trimmed := strings.TrimSpace(candidate)
+		switch trimmed {
+		case "", "any", "(any)", "nil", "(nil)":
+			return true
+		}
+		if members, ok := parser.UnwrapUnion(trimmed); ok && len(members) > 0 {
+			allMatch := true
+			for _, m := range members {
+				if !isAnyOrNilOnlyUnion(m) {
+					allMatch = false
+					break
+				}
+			}
+			if allMatch {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func specializeElemType(recv, method, expected string) string {

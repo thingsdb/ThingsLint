@@ -223,6 +223,9 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 
 	for _, prop := range p.Props {
 		if prop.Receiver == "nil" || prop.Receiver == "bool" {
+			if prop.Optional && prop.Receiver == "nil" {
+				continue
+			}
 			diags = append(diags, Diagnostic{
 				Code:    CodeUnknownProperty,
 				Source:  src.Name,
@@ -233,6 +236,20 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			continue
 		}
 		propType, ok := lookupProp(ifaces, prop.Receiver, prop.Name)
+		var methodOwner string
+		switch {
+		case strings.HasPrefix(src.Name, "type:"):
+			methodOwner, _, _ = strings.Cut(strings.TrimPrefix(src.Name, "type:"), ".")
+		case strings.HasPrefix(src.Name, "enum:"):
+			methodOwner, _, _ = strings.Cut(strings.TrimPrefix(src.Name, "enum:"), ".")
+		}
+		isMethodRootAccess := methodOwner != "" && prop.Receiver == methodOwner
+		if !ok && isMethodRootAccess && !prop.IsAssign {
+			if rootType, rootOK := lookupTypedRootProp(ifaces, prop.Name); rootOK {
+				propType, ok = rootType, true
+			}
+		}
+
 		if prop.Receiver == "$root" {
 			if !ok {
 				isNormalRootThing := ifaces.Root != nil && ifaces.Root.Kind == "thing" && ifaces.Root.Type == ""
@@ -261,6 +278,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if idx := strings.IndexByte(base, '<'); idx >= 0 {
 			base = base[:idx]
 		}
+
 		isKnown := lookupTypeDef(ifaces, base) != nil
 		if !isKnown {
 			if strings.HasPrefix(prop.Receiver, "{") && strings.HasSuffix(prop.Receiver, "}") {
@@ -275,7 +293,27 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				}
 			}
 		}
+
 		if !isKnown {
+			if isMethodRootAccess && !ok && !prop.IsAssign {
+				if ifaces.Root != nil && ifaces.Root.Kind == "type" && ifaces.Root.Name != "" {
+					diags = append(diags, Diagnostic{
+						Code:    CodeUnknownProperty,
+						Source:  src.Name,
+						Line:    prop.Line,
+						Col:     prop.Col,
+						Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, ifaces.Root.Name),
+					})
+				} else {
+					diags = append(diags, Diagnostic{
+						Code:    CodeUnknownProperty,
+						Source:  src.Name,
+						Line:    prop.Line,
+						Col:     prop.Col,
+						Message: fmt.Sprintf("unknown property '%s' on root thing", prop.Name),
+					})
+				}
+			}
 			continue
 		}
 
@@ -285,7 +323,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				Source:  src.Name,
 				Line:    prop.Line,
 				Col:     prop.Col,
-				Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, prop.Receiver),
+				Message: fmt.Sprintf("unknown property '%s' on type '%s'", prop.Name, formatType(prop.Receiver)),
 			})
 		} else if prop.IsAssign {
 			if isReadOnlyProp(ifaces, prop.Receiver, prop.Name) {
@@ -294,7 +332,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Source:  src.Name,
 					Line:    prop.Line,
 					Col:     prop.Col,
-					Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, prop.Receiver),
+					Message: fmt.Sprintf("cannot assign to read-only property '%s' on type '%s'", prop.Name, formatType(prop.Receiver)),
 				})
 			} else if prop.ValueType != "" && propType != "" && !parser.IsCompatibleWithTypes(prop.ValueType, propType, isCustomTypeFn) {
 				diags = append(diags, Diagnostic{
@@ -302,7 +340,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					Source:  src.Name,
 					Line:    prop.Line,
 					Col:     prop.Col,
-					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", formatType(prop.ValueType), prop.Name, formatType(propType), prop.Receiver),
+					Message: fmt.Sprintf("cannot assign %s to property '%s' (expected %s) on type '%s'", formatType(prop.ValueType), prop.Name, formatType(propType), formatType(prop.Receiver)),
 				})
 			}
 		}
@@ -466,8 +504,11 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 			code := CodeUnknownFunction
 			msg := fmt.Sprintf("unknown function '%s'", call.Name)
 			if call.IsMethod {
+				if isAnyOrNilOnlyUnion(call.Receiver) {
+					continue
+				}
 				code = CodeUnknownMethod
-				msg = fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, call.Receiver)
+				msg = fmt.Sprintf("unknown method '%s' on type '%s'", call.Name, formatType(call.Receiver))
 			}
 			diags = append(diags, Diagnostic{
 				Code:    code,
@@ -569,6 +610,10 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		}
 		fn, isBuiltin := lookupCallable(ifaces, call, p.StubModules)
 		if !callNeedsWSE(call.Name, fn, len(call.Args)) {
+			if call.IsMethod && call.IsChained && call.Receiver == "" && isCollectionMutatorName(call.Name) {
+				hasAnyWSE = true
+				break
+			}
 			continue
 		}
 		// Built-in list/set/dict mutators on a plain var (arr.push(1)) are NOT WSE.
@@ -607,7 +652,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 					src.Name,
 				),
 			})
-		} else if !call.HasBang && !hasAnyWSE {
+		} else if !isWSE && !call.HasBang && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
 				Code:    CodeWSEMissingBang,
 				Source:  src.Name,

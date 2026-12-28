@@ -51,6 +51,7 @@ type PropAccess struct {
 	Col       int
 	IsAssign  bool
 	ValueType string
+	Optional  bool
 }
 
 type TypeInstKey struct {
@@ -125,6 +126,7 @@ type Parser struct {
 	inFuture           int
 	closureDefaults    []string
 	modules            map[string]bool
+	pathTypes          map[string]string
 }
 
 func ParseWithTypes(src string, returnTypeFn func(name string) string) (*Parser, error) {
@@ -275,6 +277,16 @@ func (p *Parser) advance() lexer.Token {
 		p.pos++
 	}
 	return t
+}
+
+func (p *Parser) prev() lexer.Token {
+	if p.pos <= 0 || len(p.toks) == 0 {
+		return lexer.Token{}
+	}
+	if p.pos > len(p.toks) {
+		return p.toks[len(p.toks)-1]
+	}
+	return p.toks[p.pos-1]
 }
 
 func (p *Parser) match(kinds ...lexer.Kind) bool {
@@ -541,19 +553,17 @@ func (p *Parser) peekBinOpGuard() (typeNarrowing, bool) {
 	if !ok {
 		return typeNarrowing{}, false
 	}
-	if p.peekAt(off+1).Kind != lexer.LParen ||
-		p.peekAt(off+2).Kind != lexer.Ident ||
-		p.peekAt(off+3).Kind != lexer.RParen {
+	if p.peekAt(off+1).Kind != lexer.LParen {
 		return typeNarrowing{}, false
 	}
-	next := p.peekAt(off + 4).Kind
-	if next != lexer.Or && next != lexer.And {
+	path, nextOff, ok := p.peekGuardPath(off + 2)
+	if !ok || p.peekAt(nextOff).Kind != lexer.RParen {
 		return typeNarrowing{}, false
 	}
 	return typeNarrowing{
-		varName:    p.peekAt(off + 2).Literal,
-		stripTypes: guardType.types,
+		varName:    path,
 		negated:    negated,
+		stripTypes: guardType.types,
 		exactMatch: guardType.exactMatch,
 	}, true
 }
@@ -616,7 +626,39 @@ func (p *Parser) peekListLiteralStrings() ([]string, bool) {
 	}
 }
 
+func (p *Parser) setPathType(path, typ string) {
+	if typ == "" {
+		return
+	}
+	if p.pathTypes == nil {
+		p.pathTypes = make(map[string]string)
+	}
+	p.pathTypes[path] = typ
+}
+
+func (p *Parser) lookupPathType(path string) (string, bool) {
+	if p.pathTypes == nil {
+		return "", false
+	}
+	t, ok := p.pathTypes[path]
+	return t, ok
+}
+
+func (p *Parser) restorePathType(path, prev string, existed bool) {
+	if p.pathTypes == nil {
+		return
+	}
+	if existed {
+		p.pathTypes[path] = prev
+	} else {
+		delete(p.pathTypes, path)
+	}
+}
+
 func (p *Parser) lookupVarOrPath(path string) string {
+	if t, ok := p.lookupPathType(path); ok && t != "" {
+		return t
+	}
 	if t := p.lookupVar(path); t != "" {
 		return t
 	}

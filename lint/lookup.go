@@ -238,17 +238,32 @@ func lookupProp(ifaces *schema.Interfaces, recv, name string) (string, bool) {
 	if strings.HasPrefix(recv, "{") && strings.HasSuffix(recv, "}") {
 		return parseInlineThingProp(recv, name)
 	}
-	if recv == "$root" && ifaces.Root != nil && ifaces.Root.Kind == "thing" {
-		// Restricted thing: any key is valid, value has the restricted type.
-		if ifaces.Root.Type != "" {
-			return ifaces.Root.Type, true
+	if recv == "$root" && ifaces.Root != nil {
+		if ifaces.Root.Kind == "type" && ifaces.Root.Name != "" {
+			if typ := lookupTypeDef(ifaces, ifaces.Root.Name); typ != nil && typ.Fields != nil {
+				fieldType, exists := typ.Fields[name]
+				return fieldType, exists
+			}
+			return "", false
 		}
-		// Normal thing: only known keys are valid.
-		if ifaces.Root.Keys != nil {
-			fieldType, exists := ifaces.Root.Keys[name]
-			return fieldType, exists
+		if ifaces.Root.Kind == "thing" {
+			// Restricted thing: any key is valid, value has the restricted type.
+			if ifaces.Root.Type != "" {
+				return ifaces.Root.Type, true
+			}
+			// Normal thing: check Keys first, then Fields.
+			if ifaces.Root.Keys != nil {
+				if fieldType, exists := ifaces.Root.Keys[name]; exists {
+					return fieldType, true
+				}
+			}
+			if ifaces.Root.Keys != nil {
+				if fieldType, exists := ifaces.Root.Keys[name]; exists {
+					return fieldType, true
+				}
+			}
+			return "", false
 		}
-		return "", false
 	}
 	base := recv
 	if idx := strings.IndexByte(recv, '<'); idx >= 0 {
@@ -421,4 +436,19 @@ func paramArity(params []schema.Param) (minArgs, maxArgs int) {
 		}
 	}
 	return minArgs, maxArgs
+}
+
+func lookupTypedRootProp(ifaces *schema.Interfaces, name string) (string, bool) {
+	if ifaces == nil || ifaces.Root == nil {
+		return "", false
+	}
+	if ifaces.Root.Kind != "type" || ifaces.Root.Name == "" {
+		return "", false
+	}
+	typ := lookupTypeDef(ifaces, ifaces.Root.Name)
+	if typ == nil || typ.Fields == nil {
+		return "", false
+	}
+	fieldType, exists := typ.Fields[name]
+	return fieldType, exists
 }

@@ -806,18 +806,6 @@ func TestCheckAll_WSE(t *testing.T) {
 			},
 		},
 		{
-			name: "WSE procedure calling custom WSE without bang",
-			src: schema.Source{
-				Name: "procedure:wse_proc",
-				Code: `
-					create_user("alice");
-				`,
-			},
-			want: []string{
-				"'create_user' has side-effects (wse); missing '!'",
-			},
-		},
-		{
 			name: "fut callback (including nested) excludes WSE",
 			src: schema.Source{
 				Name: "procedure:read_only_proc",
@@ -903,6 +891,86 @@ func TestCheckAll_WSE(t *testing.T) {
 			for _, w := range tc.want {
 				if !found[w] {
 					t.Errorf("missing expected diagnostic %q (got: %+v)", w, diags)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_StoredCollectionPushSatisfiesWSE(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: loadTestBuiltins(),
+		Root:     &schema.Root{Kind: "thing"},
+		Types: map[string]*schema.TypeDef{
+			"Widget": {
+				Name: "Widget",
+				Methods: map[string]*schema.Callable{
+					"_set_options": {Name: "_set_options", Returns: "nil", WSE: true},
+					"_set_widgets": {Name: "_set_widgets", Returns: "nil", WSE: true},
+					"wrap":         {Name: "wrap", Returns: "nil", WSE: true},
+				},
+			},
+		},
+	}
+
+	tests := []struct {
+		name string
+		src  schema.Source
+		want []string
+	}{
+		{
+			name: "property-chain push satisfies WSE for earlier widget calls",
+			src: schema.Source{
+				Name: "procedure:build_widget",
+				Code: `|parent, widget| {
+	p = thing(parent);
+	w = Widget{};
+	w._set_options(widget);
+	w._set_widgets(widget);
+	p.widgets.push(w);
+	w.wrap('_Widget');
+}`,
+			},
+			want: nil,
+		},
+		{
+			name: "plain local push still does not satisfy WSE",
+			src: schema.Source{
+				Name: "procedure:build_widget",
+				Code: `|parent, widget| {
+	arr = [1, 2];
+	arr.push(3);
+	w = Widget{};
+	w._set_options(widget);
+}`,
+			},
+			want: []string{
+				"'_set_options' has side-effects (wse); missing '!'",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if len(tc.want) == 0 {
+				for _, d := range diags {
+					if d.Code == CodeWSEMissingBang {
+						t.Fatalf("unexpected %s diagnostic: %+v", CodeWSEMissingBang, d)
+					}
+				}
+				return
+			}
+			for _, want := range tc.want {
+				found := false
+				for _, d := range diags {
+					if strings.Contains(d.Message, want) {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Fatalf("expected diagnostic containing %q, got %+v", want, diags)
 				}
 			}
 		})
@@ -6260,6 +6328,516 @@ x = m.get('a');
 				if d.Code == CodeUnknownMethod {
 					t.Fatalf("unexpected %s diagnostic: %+v", d.Code, d)
 				}
+			}
+		})
+	}
+}
+
+func TestCheckAll_LiveTypeMethodRootProperty(t *testing.T) {
+	baseInterfaces := func(root *schema.Root) *schema.Interfaces {
+		ifaces := testInterfaces()
+		ifaces.Root = root
+		ifaces.Types = map[string]*schema.TypeDef{
+			"Root": {
+				Name:   "Root",
+				Fields: map[string]string{"name": "str"},
+			},
+			"Item": {
+				Name:   "Item",
+				Fields: map[string]string{"title": "str"},
+				Methods: map[string]*schema.Callable{
+					"read_root_name": {
+						Kind:    "method",
+						Name:    "read_root_name",
+						Owner:   "Item",
+						Returns: "str",
+						Params:  []schema.Param{{Name: "this", Type: "Item"}},
+					},
+					"read_unknown_root_prop": {
+						Kind:    "method",
+						Name:    "read_unknown_root_prop",
+						Owner:   "Item",
+						Returns: "str",
+						Params:  []schema.Param{{Name: "this", Type: "Item"}},
+					},
+				},
+			},
+		}
+		ifaces.Enums = map[string]*schema.EnumDef{
+			"Status": {
+				Name: "Status",
+				Methods: map[string]*schema.Callable{
+					"read_root_name": {
+						Kind:    "method",
+						Name:    "read_root_name",
+						Owner:   "Status",
+						Returns: "str",
+						Params:  []schema.Param{{Name: "m", Type: "Status"}},
+					},
+					"read_unknown_root_prop": {
+						Kind:    "method",
+						Name:    "read_unknown_root_prop",
+						Owner:   "Status",
+						Returns: "str",
+						Params:  []schema.Param{{Name: "m", Type: "Status"}},
+					},
+				},
+			},
+		}
+		return ifaces
+	}
+
+	type testCase struct {
+		name     string
+		root     *schema.Root
+		src      schema.Source
+		wantCode string
+		wantMsg  string
+	}
+
+	typedRoot := &schema.Root{Kind: "type", Name: "Root"}
+	untypedRoot := &schema.Root{Kind: "thing", Keys: map[string]string{"other": "int"}}
+
+	tests := []testCase{
+		{
+			name: "type method accesses typed root property .name",
+			root: typedRoot,
+			src: schema.Source{
+				Name: "type:Item.read_root_name",
+				Code: `|this| -> (str) { .name; }`,
+			},
+		},
+		{
+			name: "enum method accesses typed root property .name",
+			root: typedRoot,
+			src: schema.Source{
+				Name: "enum:Status.read_root_name",
+				Code: `|m| -> (str) { .name; }`,
+			},
+		},
+		{
+			name:     "type method accesses unknown root property on typed root",
+			root:     typedRoot,
+			src:      schema.Source{Name: "type:Item.read_unknown_root_prop", Code: `|this| -> (str) { .missing; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "missing",
+		},
+		{
+			name:     "enum method accesses unknown root property on typed root",
+			root:     typedRoot,
+			src:      schema.Source{Name: "enum:Status.read_unknown_root_prop", Code: `|m| -> (str) { .missing; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "missing",
+		},
+		{
+			name:     "type method when Root is nil",
+			root:     nil,
+			src:      schema.Source{Name: "type:Item.read_root_name", Code: `|this| -> (str) { .name; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "name",
+		},
+		{
+			name:     "enum method when Root is nil",
+			root:     nil,
+			src:      schema.Source{Name: "enum:Status.read_root_name", Code: `|m| -> (str) { .name; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "name",
+		},
+		{
+			name:     "type method when Root is untyped thing",
+			root:     untypedRoot,
+			src:      schema.Source{Name: "type:Item.read_root_name", Code: `|this| -> (str) { .name; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "name",
+		},
+		{
+			name:     "enum method when Root is untyped thing",
+			root:     untypedRoot,
+			src:      schema.Source{Name: "enum:Status.read_root_name", Code: `|m| -> (str) { .name; }`},
+			wantCode: CodeUnknownProperty,
+			wantMsg:  "name",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := baseInterfaces(tc.root)
+			diags := CheckAll(ifaces, []schema.Source{tc.src})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_WSEMarkedCallableDoesNotReportMissingBang(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: loadTestBuiltins(),
+		Root:     &schema.Root{Kind: "thing"},
+		Procedures: map[string]*schema.Callable{
+			"save_widget": {
+				Name:    "save_widget",
+				Returns: "nil",
+				WSE:     true,
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"Widget": {
+				Name: "Widget",
+				Methods: map[string]*schema.Callable{
+					"_set_options": {Name: "_set_options", Returns: "nil", WSE: true},
+					"_set_widgets": {Name: "_set_widgets", Returns: "nil", WSE: true},
+				},
+			},
+		},
+	}
+
+	sources := []schema.Source{
+		{
+			Name: "procedure:save_widget",
+			Code: `|widget| {
+	w = Widget{};
+	w._set_options(widget);
+}`,
+		},
+		{
+			Name: "type:Widget._set_widgets",
+			Code: `|widget| {
+	this._set_options(widget);
+}`,
+		},
+	}
+
+	diags := CheckAll(ifaces, sources)
+	for _, d := range diags {
+		if d.Code == CodeWSEMissingBang || d.Code == CodeWSEInNonWSE {
+			t.Fatalf("unexpected WSE diagnostic on WSE-marked callable: %+v", d)
+		}
+	}
+}
+
+func TestCheckAll_RootThingPropNotShadowedByTypeSetProp(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: loadTestBuiltins(),
+		Root: &schema.Root{
+			Kind: "thing",
+			Keys: map[string]string{
+				"domains": "thing<Domain>",
+			},
+		},
+		Types: map[string]*schema.TypeDef{
+			"Domain": {
+				Name: "Domain",
+				Methods: map[string]*schema.Callable{
+					"del": {Name: "del", Returns: "any", WSE: true},
+				},
+			},
+			"Container": {
+				Name: "Container",
+				Fields: map[string]string{
+					"domains": "set<Domain>",
+				},
+				Methods: map[string]*schema.Callable{
+					"_remove": {Name: "_remove", Returns: "nil", WSE: true},
+				},
+			},
+		},
+	}
+
+	src := schema.Source{
+		Name: "type:Container._remove",
+		Code: `|this| {
+	this.domains.each(|d| .domains.del(d.name));
+	this.domains.clear();
+}`,
+	}
+
+	diags := CheckAll(ifaces, []schema.Source{src})
+	for _, d := range diags {
+		if d.Code == CodeUnknownMethod {
+			t.Fatalf("unexpected %s diagnostic on root .domains.del: %+v", CodeUnknownMethod, d)
+		}
+	}
+}
+
+func TestCheckAll_OptionalChainAnyUnionNoUnknownMethod(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: loadTestBuiltins(),
+		Root:     &schema.Root{Kind: "thing"},
+		Types: map[string]*schema.TypeDef{
+			"Widget": {
+				Name: "Widget",
+				Fields: map[string]string{
+					"options": "thing",
+				},
+			},
+			"View": {
+				Name: "View",
+				Fields: map[string]string{
+					"widgets": "list<Widget>",
+				},
+			},
+			"Container": {
+				Name: "Container",
+				Fields: map[string]string{
+					"views": "list<View>",
+				},
+				Methods: map[string]*schema.Callable{
+					"_upd_asset_in_view": {Name: "_upd_asset_in_view", Returns: "nil"},
+				},
+			},
+		},
+	}
+
+	src := schema.Source{
+		Name: "type:Container._upd_asset_in_view",
+		Code: `|this, asset, to| {
+	asset_id = asset.id();
+	this.views.each(|v| v.widgets.each(|w| {
+		if (w.options.get('assets')..has(asset_id)) {
+			w.options.container_id = to.id();
+		};
+	}));
+}`,
+	}
+
+	diags := CheckAll(ifaces, []schema.Source{src})
+	for _, d := range diags {
+		if d.Code == CodeUnknownMethod {
+			t.Fatalf("unexpected %s diagnostic on optional-chained .has: %+v", CodeUnknownMethod, d)
+		}
+	}
+}
+
+func TestCheckAll_OptionalChainNilPropertyNoUnknownProperty(t *testing.T) {
+	ifaces := &schema.Interfaces{
+		Builtins: loadTestBuiltins(),
+	}
+
+	src := schema.Source{
+		Name: "type:C.test",
+		Code: `
+			a = nil;
+			if (a..m == true) {
+				42;
+			};
+		`,
+	}
+	diags := CheckAll(ifaces, []schema.Source{src})
+	for _, d := range diags {
+		if d.Code == "unknown-property" {
+			t.Fatalf("unexpected unknown-property diagnostic on optional-chained ..m: %+v", d)
+		}
+	}
+}
+func TestCheckAll_IsNilPropertyGuardInLogicalChainsNoTypeMismatch(t *testing.T) {
+	tests := []struct {
+		name             string
+		code             string
+		wantTypeMismatch bool
+	}{
+		{
+			name: "control: unguarded c.label triggers type-mismatch",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| this.labels.has(c.label));
+}
+`,
+			wantTypeMismatch: true,
+		},
+		{
+			name: "or guard narrows x.y before method call",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| (is_nil(c.label) || this.labels.has(c.label)));
+}
+`,
+			wantTypeMismatch: false,
+		},
+		{
+			name: "and guard narrows x.y after negation",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| (!is_nil(c.label) && this.labels.has(c.label)));
+}
+`,
+			wantTypeMismatch: false,
+		},
+		{
+			name: "compound or/and guards on multiple x.y properties",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| ((is_nil(c.label) || this.labels.has(c.label)) && (is_nil(c.exclude_label) || !this.labels.has(c.exclude_label))));
+}
+`,
+			wantTypeMismatch: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			ifaces.Types = map[string]*schema.TypeDef{
+				"Parent": {
+					Fields: map[string]string{
+						"parent":        "Parent",
+						"enabled_rules": "list<Rule>",
+						"labels":        "set<Label>",
+					},
+				},
+				"Rule": {
+					Fields: map[string]string{
+						"label":         "Label | nil",
+						"exclude_label": "Label | nil",
+					},
+				},
+				"Label": {},
+			}
+			ifaces.Root = &schema.Root{
+				Kind: "type",
+				Name: "Parent",
+			}
+
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Parent.test", Code: tc.code},
+			})
+
+			var gotTypeMismatch bool
+			for _, d := range diags {
+				if d.Code == CodeTypeMismatch {
+					gotTypeMismatch = true
+				}
+			}
+			if tc.wantTypeMismatch && !gotTypeMismatch {
+				t.Fatalf("expected %s diagnostic, got none (%+v)", CodeTypeMismatch, diags)
+			}
+			if !tc.wantTypeMismatch && gotTypeMismatch {
+				t.Fatalf("unexpected %s diagnostic: %+v", CodeTypeMismatch, diags)
+			}
+		})
+	}
+}
+
+func TestCheckAll_FilterClosureElemTypeMismatchStep1(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Parent": {
+			Fields: map[string]string{
+				"parent":        "Parent",
+				"enabled_rules": "list<Rule>",
+				"labels":        "set<Label>",
+			},
+		},
+		"Rule": {
+			Fields: map[string]string{
+				"label":         "Label | nil",
+				"exclude_label": "Label | nil",
+			},
+		},
+		"Label": {},
+	}
+	ifaces.Root = &schema.Root{
+		Kind: "type",
+		Name: "Parent",
+	}
+
+	code := `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| this.labels.has(c.label));
+}
+`
+	diags := CheckAll(ifaces, []schema.Source{
+		{Name: "type:Parent.test", Code: code},
+	})
+
+	var gotTypeMismatch bool
+	for _, d := range diags {
+		if d.Code == CodeTypeMismatch {
+			gotTypeMismatch = true
+		}
+	}
+	if !gotTypeMismatch {
+		t.Fatalf("expected %s diagnostic, got none (%+v)", CodeTypeMismatch, diags)
+	}
+}
+
+func TestCheckAll_FilterClosureElemTypeMismatchStep2(t *testing.T) {
+	ifaces := testInterfaces()
+	ifaces.Types = map[string]*schema.TypeDef{
+		"Parent": {
+			Fields: map[string]string{
+				"parent":        "Parent",
+				"enabled_rules": "list<Rule>",
+				"labels":        "set<Label>",
+			},
+		},
+		"Rule": {
+			Fields: map[string]string{
+				"label":         "Label | nil",
+				"exclude_label": "Label | nil",
+			},
+		},
+		"Label": {},
+	}
+	ifaces.Root = &schema.Root{
+		Kind: "type",
+		Name: "Parent",
+	}
+
+	cases := []struct {
+		name             string
+		code             string
+		wantTypeMismatch bool
+	}{
+		{
+			name: "unguarded_c.label",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| this.labels.has(c.label));
+}
+`,
+			wantTypeMismatch: true,
+		},
+		{
+			name: "or_guard_on_c.label",
+			code: `
+|this: Parent| {
+	this.parent.enabled_rules
+		.filter(|c| is_nil(c.label) || this.labels.has(c.label));
+}
+`,
+			wantTypeMismatch: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := CheckAll(ifaces, []schema.Source{
+				{Name: "type:Parent.test", Code: tc.code},
+			})
+			var gotTypeMismatch bool
+			for _, d := range diags {
+				if d.Code == CodeTypeMismatch {
+					gotTypeMismatch = true
+				}
+			}
+			if gotTypeMismatch != tc.wantTypeMismatch {
+				t.Fatalf("got type-mismatch=%v, want %v; diags=%+v", gotTypeMismatch, tc.wantTypeMismatch, diags)
 			}
 		})
 	}

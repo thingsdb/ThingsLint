@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/thingsdb/ThingsLint/internal/lexer"
@@ -52,33 +53,6 @@ func SplitOnTopLevel(s string, sep byte) []string {
 	return parts
 }
 
-func stripFromUnion(typ string, remove []string) string {
-	members, ok := UnwrapUnion(typ)
-	if !ok {
-		return typ
-	}
-	var kept []string
-	for _, m := range members {
-		m = strings.TrimSpace(m)
-		drop := false
-		for _, r := range remove {
-			if m == r {
-				drop = true
-				break
-			}
-		}
-		if !drop {
-			kept = append(kept, m)
-		}
-	}
-	if len(kept) == 0 {
-		return typ
-	}
-	if len(kept) == 1 {
-		return kept[0]
-	}
-	return "(" + strings.Join(kept, " | ") + ")"
-}
 func UnwrapUnion(t string) ([]string, bool) {
 	t = strings.TrimSpace(t)
 	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
@@ -131,11 +105,104 @@ func UnwrapUnion(t string) ([]string, bool) {
 	return parts, true
 }
 
-func joinUnion(types []string) string {
-	if len(types) == 1 {
-		return types[0]
+func UnionMembers(t string) ([]string, bool) {
+	t = strings.TrimSpace(t)
+	if t == "" {
+		return nil, false
 	}
-	return "(" + strings.Join(types, " | ") + ")"
+	if members, ok := UnwrapUnion(t); ok {
+		return members, true
+	}
+	if !strings.Contains(t, "|") {
+		return nil, false
+	}
+
+	rawParts := SplitOnTopLevel(t, '|')
+	if len(rawParts) < 2 {
+		return nil, false
+	}
+
+	var out []string
+	seen := make(map[string]bool, len(rawParts))
+	var add func(part string)
+	add = func(part string) {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			return
+		}
+		if nested, ok := UnionMembers(part); ok {
+			for _, m := range nested {
+				add(m)
+			}
+			return
+		}
+		if !seen[part] {
+			seen[part] = true
+			out = append(out, part)
+		}
+	}
+
+	for _, raw := range rawParts {
+		add(raw)
+	}
+	if len(out) < 2 {
+		return nil, false
+	}
+	return out, true
+}
+
+func stripFromUnion(typ string, remove []string) string {
+	members, ok := UnionMembers(typ)
+	if !ok {
+		return typ
+	}
+	var kept []string
+	for _, m := range members {
+		m = strings.TrimSpace(m)
+		if slices.Contains(remove, m) {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	if len(kept) == 0 {
+		return typ
+	}
+	if len(kept) == 1 {
+		return kept[0]
+	}
+	return "(" + strings.Join(kept, " | ") + ")"
+}
+
+func joinUnion(types []string) string {
+	var out []string
+	seen := make(map[string]bool, len(types))
+	var add func(string)
+	add = func(t string) {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			return
+		}
+		if members, ok := UnwrapUnion(t); ok {
+			for _, m := range members {
+				add(m)
+			}
+			return
+		}
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	for _, t := range types {
+		add(t)
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	if len(out) == 1 {
+		return out[0]
+	}
+	return "(" + strings.Join(out, " | ") + ")"
 }
 
 func narrowMethodReturn(recv, method string, args []CallArg) string {

@@ -4,3 +4,7 @@
 # Binary
 /tilino
 bin/
+
+
+# Test
+test/
