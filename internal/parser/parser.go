@@ -13,6 +13,14 @@ type Error struct {
 	Message string
 }
 
+type ClosureParam struct {
+	Name            string
+	TypeExpr        string // empty if untyped; e.g. "User", "thing", "list<User>"
+	HasExplicitType bool
+	Line            int
+	Col             int
+}
+
 type CallArg struct {
 	Type          string
 	Literal       string
@@ -21,6 +29,7 @@ type CallArg struct {
 	HasListLen    bool
 	ListLen       int
 	StringItems   []string
+	ClosureParams []ClosureParam
 }
 
 type Call struct {

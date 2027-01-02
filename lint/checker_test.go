@@ -7015,3 +7015,107 @@ mod_type('Container', 'mod', '_apply_collector_display', |this| {
 		t.Fatalf("expected %s diagnostic assigning list<Asset> to set<Collector>, got none (%+v)", CodeTypeMismatch, diags)
 	}
 }
+
+func TestCheckAll_NewProcedureInputTypes(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "typed return is allowed on new_procedure",
+			code: `
+new_procedure('get_user', |id| -> (User) {
+	User(id);
+});
+`,
+		},
+		{
+			name: "untyped input params are allowed on new_procedure",
+			code: `
+new_procedure('echo', |payload| {
+	payload;
+});
+`,
+		},
+		{
+			name:     "schema type input param is rejected on new_procedure",
+			code:     `new_procedure('bad', |u: User| { u; });`,
+			wantCode: CodeNonMsgpackInput,
+			wantMsg:  "non-msgpack input type",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}
+
+func TestCheckAll_ReduceReturnType(t *testing.T) {
+	tests := []struct {
+		name     string
+		code     string
+		wantCode string
+		wantMsg  string
+	}{
+		{
+			name: "reduce with explicit set<User> closure return infers set<User>",
+			code: `
+new_func('get_users', || -> (set<User>) {
+	items = [];
+	items.reduce(|i, o| -> (set<User>) {
+		o;
+	});
+});
+`,
+		},
+		{
+			name: "reduce return mismatch is caught against typed procedure return",
+			code: `
+new_func('get_users', || -> (int) {
+	items = [];
+	items.reduce(|i, o| -> (set<User>) {
+		o;
+	});
+});
+`,
+			wantCode: CodeReturnTypeMismatch, // or whatever your checker's return-mismatch code is
+			wantMsg:  "set<User>",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ifaces := testInterfaces()
+			diags := CheckAll(ifaces, []schema.Source{{Name: "test.ti", Code: tc.code}})
+			if tc.wantCode == "" {
+				if len(diags) != 0 {
+					t.Fatalf("expected no diagnostics, got %+v", diags)
+				}
+				return
+			}
+			for _, d := range diags {
+				if d.Code == tc.wantCode && strings.Contains(d.Message, tc.wantMsg) {
+					return
+				}
+			}
+			t.Fatalf("expected diagnostic %s containing %q, got %+v", tc.wantCode, tc.wantMsg, diags)
+		})
+	}
+}

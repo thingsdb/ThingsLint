@@ -371,9 +371,10 @@ func (p *Parser) parseCall(callName string, inferredParams []string) ([]CallArg,
 			var hasListLen bool
 			var listLen int
 			var stringItems []string
+			var closureParams []ClosureParam
 			if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
 				closureDefaults := p.modifyClosureDefaults(callName, args, len(args), inferredParams)
-				typ, closureArity, closureRet = p.parseClosureWithDefaults(closureDefaults)
+				typ, closureArity, closureRet, closureParams = p.parseClosureWithDefaults(closureDefaults)
 			} else {
 				listLen, hasListLen = p.peekListLiteralLen()
 				if items, ok := p.peekListLiteralStrings(); ok {
@@ -389,6 +390,7 @@ func (p *Parser) parseCall(callName string, inferredParams []string) ([]CallArg,
 				HasListLen:    hasListLen,
 				ListLen:       listLen,
 				StringItems:   stringItems,
+				ClosureParams: closureParams,
 			})
 
 			if !p.match(lexer.Comma) {
@@ -676,7 +678,7 @@ func (p *Parser) parseThingOrEnum() ([]TypeInstKey, string) {
 	}
 	// Enum closure E{|x| ...}
 	if p.peek().Kind == lexer.Pipe || p.peek().Kind == lexer.Or {
-		_, _, retType := p.parseClosureWithDefaults(nil)
+		_, _, retType, _ := p.parseClosureWithDefaults(nil)
 		if retType == "" {
 			retType = "any"
 		}

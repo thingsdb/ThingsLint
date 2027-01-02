@@ -35,8 +35,9 @@ var defaultSeverities = map[string]Severity{
 	CodeInvalidRegex:         SeverityError,
 
 	// Warnings — risky or deprecated, but still runs
-	CodeDeprecated:    SeverityWarning,
-	CodeModTypeSchema: SeverityWarning,
+	CodeDeprecated:      SeverityWarning,
+	CodeModTypeSchema:   SeverityWarning,
+	CodeNonMsgpackInput: SeverityWarning,
 
 	// Info — style / cleanup suggestion
 	CodePreferDirectSyntax: SeverityInfo,

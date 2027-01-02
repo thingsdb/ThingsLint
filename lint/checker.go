@@ -37,6 +37,7 @@ const (
 	CodePreferDirectSyntax   = "prefer-direct-syntax"
 	CodeInvalidName          = "invalid-name"
 	CodeInvalidRegex         = "invalid-regex"
+	CodeNonMsgpackInput      = "non-msgpack-input"
 )
 
 type Diagnostic struct {

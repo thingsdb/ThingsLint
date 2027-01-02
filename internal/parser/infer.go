@@ -257,7 +257,14 @@ func narrowMethodReturn(recv, method string, args []CallArg) string {
 			return "list<" + ret + ">" // tuple, dict, set, thing, typed also return a list
 		}
 
-	case (base == "list" || base == "tuple") && method == "reduce":
+	case (base == "list" || base == "tuple" || base == "set") && method == "reduce" && len(args) >= 1:
+		ret := args[0].ClosureReturn
+		if ret == "" || ret == "any" {
+			ret = closureReturnType(args[0].Type)
+		}
+		if ret != "" && ret != "any" {
+			return unwrapSingleType(ret)
+		}
 		if len(args) >= 2 && args[1].Type != "" && args[1].Type != "any" {
 			return args[1].Type
 		}

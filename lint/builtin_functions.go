@@ -32,6 +32,8 @@ func checkBuiltinFunc(ifaces *schema.Interfaces, srcName string, call parser.Cal
 		return checkModType(ifaces, srcName, call)
 	case "new":
 		return checkNew(srcName, call)
+	case "new_procedure":
+		return checkNewProcedure(srcName, call, isCustomTypeFn)
 	case "new_type":
 		return checkNewType(srcName, call)
 	case "regex":
@@ -779,4 +781,80 @@ func checkSetType(srcName string, call parser.Call) []Diagnostic {
 			Message: fmt.Sprintf("'set_type' invalid type name %q: %s", name, reason),
 		},
 	}
+}
+
+func isMsgpackCompatibleInputType(typeExpr string, isCustomTypeFn func(name string) bool) bool {
+	t := strings.TrimSpace(typeExpr)
+	if t == "" {
+		return true
+	}
+
+	// Thing/wrap literal annotation, e.g. {tag:str,count:int}
+	if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
+		return true
+	}
+
+	// Nullable shorthand, e.g. str? or list<str>?
+	if strings.HasSuffix(t, "?") {
+		t = strings.TrimSpace(strings.TrimSuffix(t, "?"))
+	}
+
+	// Generic container, e.g. list<str>
+	base := t
+	if idx := strings.IndexByte(t, '<'); idx >= 0 {
+		base = strings.TrimSpace(t[:idx])
+	}
+
+	switch base {
+	case "any", "nil", "bool", "int", "float", "str", "bytes", "thing", "list", "tuple":
+		return true
+	}
+
+	if isCustomTypeFn != nil && isCustomTypeFn(base) {
+		return false
+	}
+	return false
+}
+
+func checkNewProcedure(srcName string, call parser.Call, isCustomTypeFn func(name string) bool) []Diagnostic {
+	var closureArg *parser.CallArg
+	for i := range call.Args {
+		arg := &call.Args[i]
+		if arg.Type == "closure" || len(arg.ClosureParams) > 0 || arg.ClosureArity >= 0 || arg.ClosureReturn != "" {
+			closureArg = arg
+			break
+		}
+	}
+	if closureArg == nil || len(closureArg.ClosureParams) == 0 {
+		return nil
+	}
+
+	var diags []Diagnostic
+	for _, param := range closureArg.ClosureParams {
+		if !param.HasExplicitType {
+			continue
+		}
+		typeExpr := strings.TrimSpace(param.TypeExpr)
+		if typeExpr == "" {
+			continue
+		}
+		if !isMsgpackCompatibleInputType(typeExpr, isCustomTypeFn) {
+			line, col := param.Line, param.Col
+			if line == 0 {
+				line, col = call.Line, call.Col
+			}
+			diags = append(diags, Diagnostic{
+				Code:   CodeNonMsgpackInput, // or your existing warning code
+				Source: srcName,
+				Line:   line,
+				Col:    col,
+				Message: fmt.Sprintf(
+					"procedure parameter '%s' has non-msgpack input type '%s' (cannot be received from external calls); consider `new_func(..)` for internal calls",
+					param.Name,
+					typeExpr,
+				),
+			})
+		}
+	}
+	return diags
 }

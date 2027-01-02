@@ -67,7 +67,7 @@ func (p *Parser) parseStatement() string {
 	case lexer.Pipe, lexer.Or:
 		defaults := p.closureDefaults
 		p.closureDefaults = nil // consume so nested closures don't inherit them
-		typ, _, _ := p.parseClosureWithDefaults(defaults)
+		typ, _, _, _ := p.parseClosureWithDefaults(defaults)
 		return typ
 	default:
 		return p.parseExpr(0)
@@ -224,22 +224,22 @@ func (p *Parser) parseBlock() string {
 }
 
 func (p *Parser) parseClosure() string {
-	typ, _, _ := p.parseClosureWithDefaults(nil)
+	typ, _, _, _ := p.parseClosureWithDefaults(nil)
 	return typ
 }
 
 // ParseClosureFromTokens parses a closure literal starting at toks[0] and
 func ParseClosureFromTokens(toks []lexer.Token) (sig string, arity int, ret string, consumed int) {
 	p := &Parser{toks: toks}
-	sig, arity, ret = p.parseClosureWithDefaults(nil)
+	sig, arity, ret, _ = p.parseClosureWithDefaults(nil)
 	return sig, arity, ret, p.pos
 }
-
-func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, string) {
+func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, string, []ClosureParam) {
 	p.pushScope()
 	defer p.popScope()
 
 	var paramTypes []string
+	var closureParams []ClosureParam
 	if p.match(lexer.Or) {
 		// empty parameter list: ||
 	} else {
@@ -249,11 +249,16 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, strin
 			for {
 				param, ok := p.expect(lexer.Ident, "expected parameter name")
 				pt := "any"
+				explicitType := ""
+				hasExplicitType := false
+
 				if p.match(lexer.Colon) {
 					start := p.pos
 					p.skipTypeHint(false)
 					if ok && p.pos > start {
-						pt = p.joinTokens(start, p.pos)
+						pt = strings.TrimSpace(p.joinTokens(start, p.pos))
+						explicitType = pt
+						hasExplicitType = true
 					}
 				} else if ok && paramIdx < len(defaults) && defaults[paramIdx] != "" {
 					pt = defaults[paramIdx]
@@ -264,6 +269,13 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, strin
 				}
 				if ok {
 					p.setVar(param.Literal, pt)
+					closureParams = append(closureParams, ClosureParam{
+						Name:            param.Literal,
+						TypeExpr:        explicitType,
+						HasExplicitType: hasExplicitType,
+						Line:            param.Line,
+						Col:             param.Col,
+					})
 				}
 				paramTypes = append(paramTypes, pt)
 				paramIdx++
@@ -310,7 +322,7 @@ func (p *Parser) parseClosureWithDefaults(defaults []string) (string, int, strin
 		closureRet = bodyType
 	}
 	closureRet = unwrapSingleType(closureRet)
-	return fmt.Sprintf("closure(%s)->%s", strings.Join(paramTypes, ","), ret), len(paramTypes), closureRet
+	return fmt.Sprintf("closure(%s)->%s", strings.Join(paramTypes, ","), ret), len(paramTypes), closureRet, closureParams
 }
 
 // skipTypeHint consumes a ThingsDB type hint.
