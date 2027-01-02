@@ -52,6 +52,9 @@ func cloneInterfaces(src *schema.Interfaces) *schema.Interfaces {
 	if src.Enums != nil {
 		cp.Enums = maps.Clone(src.Enums)
 	}
+	if src.Funcs != nil {
+		cp.Funcs = maps.Clone(src.Funcs)
+	}
 	if src.Procedures != nil {
 		cp.Procedures = maps.Clone(src.Procedures)
 	}
@@ -234,6 +237,27 @@ func prescanSchema(ifaces *schema.Interfaces, code string) {
 					}
 				}
 				ifaces.Procedures[name] = proc
+			}
+		case "new_func":
+			if ifaces.Funcs == nil {
+				ifaces.Funcs = make(map[string]*schema.Callable)
+			}
+			if _, exists := ifaces.Funcs[name]; !exists {
+				proc := &schema.Callable{
+					Kind:    "func",
+					Name:    name,
+					Returns: "any",
+				}
+				if i+4 < len(toks) && toks[i+3].Kind == lexer.Comma {
+					if sig := parser.FormatClosureSig(toks, i+4); sig != "" {
+						if parsed := parseClosureSig(sig); parsed != nil {
+							parsed.Kind = "func"
+							parsed.Name = name
+							proc = parsed
+						}
+					}
+				}
+				ifaces.Funcs[name] = proc
 			}
 		}
 	}

@@ -10,6 +10,7 @@ type Interfaces struct {
 	Types      map[string]*TypeDef   `msgpack:"types,omitempty"`
 	WPONames   []string              `msgpack:"wpo_names,omitempty"`
 	Enums      map[string]*EnumDef   `msgpack:"enums,omitempty"`
+	Funcs      map[string]*Callable  `msgpack:"funcs,omitempty"`
 	Procedures map[string]*Callable  `msgpack:"procedures,omitempty"`
 	Modules    map[string]*ModuleDef `msgpack:"modules,omitempty" json:"modules,omitempty"`
 	Builtins   *Builtins             `msgpack:"builtins,omitempty"`
@@ -59,7 +60,7 @@ type BuiltinType struct {
 }
 
 type Callable struct {
-	Kind    string  `msgpack:"kind"` // "method", "procedure", "builtin_function"
+	Kind    string  `msgpack:"kind"` // "method", "func", "procedure", "builtin_function"
 	Name    string  `msgpack:"name"`
 	Owner   string  `msgpack:"owner,omitempty"`
 	Params  []Param `msgpack:"params"`

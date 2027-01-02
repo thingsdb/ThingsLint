@@ -25,11 +25,13 @@ const interfacesQuery = `interfaces({
 	include_types: true,
 	include_wpo_names: true,
 	include_enums: true,
+	include_funcs: true,
 	include_procedures: true,
 	include_modules: true,
 });`
 
 const liveSourcesQuery = `{
+	funcs: try(funcs_info()) || nil,
 	procedures: try(procedures_info()) || nil,
 	types: try(types_info()) || nil,
 	enums: try(enums_info()) || nil,
@@ -65,6 +67,10 @@ type methodInfo struct {
 }
 
 type liveSourcesResp struct {
+	Funcs []struct {
+		Name       string `msgpack:"name"`
+		Definition string `msgpack:"definition"`
+	} `msgpack:"funcs"`
 	Procedures []struct {
 		Name       string `msgpack:"name"`
 		Definition string `msgpack:"definition"`
@@ -84,8 +90,8 @@ type liveSourcesResp struct {
 	} `msgpack:"tasks"`
 }
 
-// FetchSources queries procedures_info(), types_info(), and enums_info()
-// and converts every procedure and method definition into a Source.
+// FetchSources queries funcs_info(), procedures_info(), types_info(), and enums_info()
+// and converts every func, procedure and method definition into a Source.
 func FetchSources(cfg ConnConfig) ([]Source, error) {
 	conn, err := connect(cfg)
 	if err != nil {
@@ -102,6 +108,16 @@ func FetchSourcesConn(conn *thingsdb.Conn, scope string) ([]Source, error) {
 	}
 
 	var sources []Source
+
+	for _, p := range resp.Funcs {
+		if p.Definition == "" {
+			continue
+		}
+		sources = append(sources, Source{
+			Name: "func:" + p.Name,
+			Code: p.Definition,
+		})
+	}
 
 	for _, p := range resp.Procedures {
 		if p.Definition == "" {

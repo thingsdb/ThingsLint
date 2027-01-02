@@ -292,6 +292,18 @@
         "returns": "nil",
         "wse": true
       },
+      "del_func": {
+        "kind": "builtin_function",
+        "name": "del_func",
+        "params": [
+          {
+            "name": "func",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
       "del_procedure": {
         "kind": "builtin_function",
         "name": "del_procedure",
@@ -447,6 +459,34 @@
         ],
         "returns": "error"
       },
+      "func_doc": {
+        "kind": "builtin_function",
+        "name": "func_doc",
+        "params": [
+          {
+            "name": "func",
+            "type": "str"
+          }
+        ],
+        "returns": "str"
+      },
+      "func_info": {
+        "kind": "builtin_function",
+        "name": "func_info",
+        "params": [
+          {
+            "name": "func",
+            "type": "str"
+          }
+        ],
+        "returns": "mpdata<{arguments: list<str>, created_at: int, definition: str, doc: str, name: str, with_side_effects: bool}>"
+      },
+      "funcs_info": {
+        "kind": "builtin_function",
+        "name": "funcs_info",
+        "params": [],
+        "returns": "list<mpdata<{arguments: list<str>, created_at: int, definition: str, doc: str, name: str, with_side_effects: bool}>>"
+      },
       "fut": {
         "kind": "builtin_function",
         "name": "fut",
@@ -480,12 +520,29 @@
         ],
         "returns": "future"
       },
+      "get_on_session": {
+        "kind": "builtin_function",
+        "name": "get_on_session",
+        "params": [],
+        "returns": "(closure | nil)"
+      },
       "has_enum": {
         "kind": "builtin_function",
         "name": "has_enum",
         "params": [
           {
             "name": "enum",
+            "type": "str"
+          }
+        ],
+        "returns": "bool"
+      },
+      "has_func": {
+        "kind": "builtin_function",
+        "name": "has_func",
+        "params": [
+          {
+            "name": "func",
             "type": "str"
           }
         ],
@@ -1072,6 +1129,22 @@
         "returns": "nil",
         "wse": true
       },
+      "mod_func": {
+        "kind": "builtin_function",
+        "name": "mod_func",
+        "params": [
+          {
+            "name": "func",
+            "type": "str"
+          },
+          {
+            "name": "closure",
+            "type": "closure"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
       "mod_procedure": {
         "kind": "builtin_function",
         "name": "mod_procedure",
@@ -1150,6 +1223,22 @@
           }
         ],
         "returns": "typed"
+      },
+      "new_func": {
+        "kind": "builtin_function",
+        "name": "new_func",
+        "params": [
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "closure",
+            "type": "closure"
+          }
+        ],
+        "returns": "str",
+        "wse": true
       },
       "new_procedure": {
         "kind": "builtin_function",
@@ -1417,6 +1506,22 @@
         "returns": "nil",
         "wse": true
       },
+      "rename_func": {
+        "kind": "builtin_function",
+        "name": "rename_func",
+        "params": [
+          {
+            "name": "func",
+            "type": "str"
+          },
+          {
+            "name": "new_name",
+            "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
       "rename_procedure": {
         "kind": "builtin_function",
         "name": "rename_procedure",
@@ -1500,6 +1605,40 @@
         ],
         "returns": "any"
       },
+      "session": {
+        "kind": "builtin_function",
+        "name": "session",
+        "params": [],
+        "returns": "any"
+      },
+      "session_get": {
+        "kind": "builtin_function",
+        "name": "session_get",
+        "params": [],
+        "returns": "{expiration: datetime, data: mpdata, refresh: (nil | {threshold: int, extend_by: int}), rooms: list<room>}"
+      },
+      "session_pack": {
+        "kind": "builtin_function",
+        "name": "session_pack",
+        "params": [
+          {
+            "name": "data",
+            "type": "any"
+          }
+        ],
+        "returns": "nil"
+      },
+      "session_set": {
+        "kind": "builtin_function",
+        "name": "session_set",
+        "params": [
+          {
+            "name": "session",
+            "type": "{expiration?: (datetime | timeval), data?: mpdata, refresh?: (nil | {threshold: int, extend_by: int}), rooms?: list<room>}"
+          }
+        ],
+        "returns": "nil"
+      },
       "set": {
         "kind": "builtin_function",
         "name": "set",
@@ -1545,6 +1684,18 @@
           {
             "name": "signature",
             "type": "str"
+          }
+        ],
+        "returns": "nil",
+        "wse": true
+      },
+      "set_on_session": {
+        "kind": "builtin_function",
+        "name": "set_on_session",
+        "params": [
+          {
+            "name": "on_session_cb",
+            "type": "(closure | nil)"
           }
         ],
         "returns": "nil",
@@ -3115,9 +3266,9 @@
                 "type": "(closure | thing | typed)"
               },
               {
-                "name": "things",
+                "name": "things_or_limit",
                 "optional": true,
-                "type": "(T | thing | typed)",
+                "type": "(T | thing | typed | int)",
                 "variadic": true
               }
             ],
@@ -4457,5 +4608,5 @@
   },
   "schema": 1,
   "scope": "@collection:stuff",
-  "version": "1.16.0-alpha7+debug"
+  "version": "1.17.0-alpha0+debug"
 }

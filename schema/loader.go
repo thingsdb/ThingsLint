@@ -64,6 +64,12 @@ func Merge(dst, src *Interfaces) {
 		}
 		dst.Enums[k] = v
 	}
+	for k, v := range src.Funcs {
+		if dst.Funcs == nil {
+			dst.Funcs = map[string]*Callable{}
+		}
+		dst.Funcs[k] = v
+	}
 	for k, v := range src.Procedures {
 		if dst.Procedures == nil {
 			dst.Procedures = map[string]*Callable{}

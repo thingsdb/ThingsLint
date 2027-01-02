@@ -175,6 +175,11 @@ func lookupCallable(ifaces *schema.Interfaces, call parser.Call, stubModules map
 			return f, true
 		}
 	}
+	if ifaces.Funcs != nil {
+		if proc, ok := ifaces.Funcs[call.Name]; ok {
+			return proc, false
+		}
+	}
 	if ifaces.Procedures != nil {
 		if proc, ok := ifaces.Procedures[call.Name]; ok {
 			return proc, false
@@ -314,6 +319,14 @@ func sourceMeta(ifaces *schema.Interfaces, src schema.Source) (expectedReturn st
 	}
 
 	switch {
+	case strings.HasPrefix(src.Name, "func:"):
+		name := strings.TrimPrefix(src.Name, "func:")
+		if ifaces.Funcs != nil {
+			if proc, ok := ifaces.Funcs[name]; ok {
+				addParams(proc.Params)
+				return proc.Returns, initVars, proc.WSE, true
+			}
+		}
 	case strings.HasPrefix(src.Name, "procedure:"):
 		name := strings.TrimPrefix(src.Name, "procedure:")
 		if ifaces.Procedures != nil {

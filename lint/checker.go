@@ -91,6 +91,11 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 				return f.Returns
 			}
 		}
+		if ifaces.Funcs != nil {
+			if proc, ok := ifaces.Funcs[name]; ok {
+				return proc.Returns
+			}
+		}
 		if ifaces.Procedures != nil {
 			if proc, ok := ifaces.Procedures[name]; ok {
 				return proc.Returns
@@ -640,7 +645,7 @@ func checkSource(ifaces *schema.Interfaces, src schema.Source) []Diagnostic {
 		if isBuiltin {
 			continue
 		}
-		// Custom procedure or method:
+		// Custom procedure, func or method:
 		if isCallable && !isWSE && !hasAnyWSE {
 			diags = append(diags, Diagnostic{
 				Code:   CodeWSEInNonWSE,
